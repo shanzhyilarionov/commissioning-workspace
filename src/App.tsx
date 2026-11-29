@@ -20,6 +20,7 @@ import type {
   WorkspaceDeliverableKind,
 } from "./types/workspaceDeliverable";
 import type {
+  ProjectScopedWorkspaceMetricKind,
   WorkspaceMetricEntry,
   WorkspaceMetricKind,
 } from "./types/workspaceMetric";
@@ -100,8 +101,11 @@ function App() {
     useState<WorkspaceDeliverableKind>("required_documents");
   const [deliverablesProject, setDeliverablesProject] =
     useState<Project | null>(null);
-  const [workspaceMetricKind, setWorkspaceMetricKind] =
-    useState<WorkspaceMetricKind>("assets");
+  const [workspaceMetricSelection, setWorkspaceMetricSelection] =
+    useState<
+      | { kind: WorkspaceMetricKind; project: null }
+      | { kind: ProjectScopedWorkspaceMetricKind; project: Project }
+    >({ kind: "assets", project: null });
   const [projects, setProjects] = useState<Project[]>([]);
   const [reportingIdentity, setReportingIdentity] = useState<ReportingIdentity>(
     EMPTY_REPORTING_IDENTITY,
@@ -350,7 +354,15 @@ function App() {
   }
 
   function handleOpenWorkspaceMetric(kind: WorkspaceMetricKind) {
-    setWorkspaceMetricKind(kind);
+    setWorkspaceMetricSelection({ kind, project: null });
+    handleNavigation("Workspace metric");
+  }
+
+  function handleOpenProjectMetric(
+    kind: ProjectScopedWorkspaceMetricKind,
+    project: Project,
+  ) {
+    setWorkspaceMetricSelection({ kind, project });
     handleNavigation("Workspace metric");
   }
 
@@ -718,9 +730,15 @@ function App() {
       case "Workspace metric":
         return (
           <WorkspaceMetricPage
-            key={workspaceMetricKind}
-            kind={workspaceMetricKind}
-            onBack={() => handleNavigation("Home")}
+            key={`${workspaceMetricSelection.kind}:${workspaceMetricSelection.project?.id ?? "workspace"}`}
+            {...workspaceMetricSelection}
+            onBack={() => {
+              if (workspaceMetricSelection.project) {
+                handleOpenProject(workspaceMetricSelection.project.id);
+              } else {
+                handleNavigation("Home");
+              }
+            }}
             onOpenEntry={handleOpenWorkspaceMetricEntry}
           />
         );
@@ -773,6 +791,9 @@ function App() {
             onNavigate={handleOverviewNavigation}
             onOpenDeliverables={(kind) =>
               handleOpenDeliverables(kind, currentProject)
+            }
+            onOpenMetric={(kind) =>
+              handleOpenProjectMetric(kind, currentProject)
             }
             onEditProject={() => setEditingProject(currentProject)}
           />
@@ -940,7 +961,8 @@ function App() {
                     className={
                       activePage === page ||
                       (page === "Home" &&
-                        (activePage === "Workspace metric" ||
+                        ((activePage === "Workspace metric" &&
+                          !workspaceMetricSelection.project) ||
                           (activePage === "Deliverables" && !deliverablesProject)))
                         ? "nav-item active"
                         : "nav-item"
@@ -978,7 +1000,10 @@ function App() {
                       type="button"
                       className={
                         activePage === page ||
-                        (page === "Overview" && activePage === "Deliverables" && deliverablesProject)
+                        (page === "Overview" &&
+                          ((activePage === "Deliverables" && deliverablesProject) ||
+                            (activePage === "Workspace metric" &&
+                              workspaceMetricSelection.project)))
                           ? "nav-item active"
                           : "nav-item"
                       }

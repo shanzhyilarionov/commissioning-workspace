@@ -13,6 +13,13 @@ import { toLocalDateString } from "./workspaceAnalyticsRepository";
 
 // Each list reproduces the population counted by the matching Home metric card
 // in workspaceAnalyticsRepository, so the totals on both screens always agree.
+// Entry lists can be scoped to one project, in which case they match the
+// corresponding project Overview card instead.
+
+export interface WorkspaceMetricQueryOptions {
+  projectId?: string | null;
+  now?: Date;
+}
 
 interface AssetRow {
   id: string;
@@ -60,9 +67,12 @@ const OVERDUE_CONDITION = `
   AND DATE(issues.due_date) < DATE($1)
 `;
 
-async function listAssets(): Promise<WorkspaceAssetEntry[]> {
+async function listAssets(
+  projectId: string | null,
+): Promise<WorkspaceAssetEntry[]> {
   const database = await getDatabase();
-  const rows = await database.select<AssetRow[]>(`
+  const rows = await database.select<AssetRow[]>(
+    `
     SELECT assets.id, assets.project_id, projects.name AS project_name,
       assets.tag, assets.name, assets.status,
       CASE
@@ -73,6 +83,7 @@ async function listAssets(): Promise<WorkspaceAssetEntry[]> {
     FROM assets
     INNER JOIN projects ON projects.id = assets.project_id
     LEFT JOIN systems ON systems.id = assets.system_id
+    WHERE ($1 IS NULL OR assets.project_id = $1)
     ORDER BY
       CASE assets.status
         WHEN 'blocked' THEN 0
@@ -81,7 +92,9 @@ async function listAssets(): Promise<WorkspaceAssetEntry[]> {
         ELSE 3
       END,
       projects.name COLLATE NOCASE, assets.tag COLLATE NOCASE, assets.id
-  `);
+  `,
+    [projectId],
+  );
 
   return rows.map((row) => ({
     kind: "assets",
@@ -95,9 +108,12 @@ async function listAssets(): Promise<WorkspaceAssetEntry[]> {
   }));
 }
 
-async function listTestResults(): Promise<WorkspaceTestResultEntry[]> {
+async function listTestResults(
+  projectId: string | null,
+): Promise<WorkspaceTestResultEntry[]> {
   const database = await getDatabase();
-  const rows = await database.select<TestResultRow[]>(`
+  const rows = await database.select<TestResultRow[]>(
+    `
     SELECT items.id, records.project_id, projects.name AS project_name,
       items.description, records.id AS record_id,
       records.title AS record_title, items.result
@@ -105,11 +121,14 @@ async function listTestResults(): Promise<WorkspaceTestResultEntry[]> {
     INNER JOIN test_records AS records ON records.id = items.test_record_id
     INNER JOIN projects ON projects.id = records.project_id
     WHERE items.result IN ('pass', 'fail')
+      AND ($1 IS NULL OR records.project_id = $1)
     ORDER BY
       CASE items.result WHEN 'fail' THEN 0 ELSE 1 END,
       projects.name COLLATE NOCASE, records.title COLLATE NOCASE,
       records.id, items.sort_order, items.id
-  `);
+  `,
+    [projectId],
+  );
 
   return rows.map((row) => ({
     kind: "test_results",
@@ -123,7 +142,10 @@ async function listTestResults(): Promise<WorkspaceTestResultEntry[]> {
   }));
 }
 
-async function listActiveIssues(now: Date): Promise<WorkspaceIssueEntry[]> {
+async function listActiveIssues(
+  now: Date,
+  projectId: string | null,
+): Promise<WorkspaceIssueEntry[]> {
   const database = await getDatabase();
   const rows = await database.select<IssueRow[]>(
     `
@@ -133,6 +155,7 @@ async function listActiveIssues(now: Date): Promise<WorkspaceIssueEntry[]> {
       FROM issues
       INNER JOIN projects ON projects.id = issues.project_id
       WHERE issues.status IN ('open', 'in_progress')
+        AND ($2 IS NULL OR issues.project_id = $2)
       ORDER BY
         CASE issues.priority
           WHEN 'critical' THEN 0
@@ -148,7 +171,7 @@ async function listActiveIssues(now: Date): Promise<WorkspaceIssueEntry[]> {
         DATE(issues.due_date),
         projects.name COLLATE NOCASE, issues.title COLLATE NOCASE, issues.id
     `,
-    [toLocalDateString(now)],
+    [toLocalDateString(now), projectId],
   );
 
   return rows.map((row) => ({
@@ -232,15 +255,27 @@ async function listAttentionProjects(
 
 export async function listWorkspaceMetricEntries<
   Kind extends WorkspaceMetricKind,
->(kind: Kind, now = new Date()): Promise<WorkspaceMetricEntryOf<Kind>[]> {
+>(
+  kind: Kind,
+  { projectId = null, now = new Date() }: WorkspaceMetricQueryOptions = {},
+): Promise<WorkspaceMetricEntryOf<Kind>[]> {
   switch (kind) {
     case "assets":
-      return (await listAssets()) as WorkspaceMetricEntryOf<Kind>[];
+      return (await listAssets(projectId)) as WorkspaceMetricEntryOf<Kind>[];
     case "test_results":
-      return (await listTestResults()) as WorkspaceMetricEntryOf<Kind>[];
+      return (await listTestResults(
+        projectId,
+      )) as WorkspaceMetricEntryOf<Kind>[];
     case "active_issues":
-      return (await listActiveIssues(now)) as WorkspaceMetricEntryOf<Kind>[];
+      return (await listActiveIssues(
+        now,
+        projectId,
+      )) as WorkspaceMetricEntryOf<Kind>[];
     case "attention_projects":
+      if (projectId !== null) {
+        throw new Error("Projects requiring attention cannot be project-scoped.");
+      }
+
       return (await listAttentionProjects(
         now,
       )) as WorkspaceMetricEntryOf<Kind>[];

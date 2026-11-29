@@ -13,6 +13,7 @@ import {
 } from "../types/navigation";
 import type { Project } from "../types/project";
 import type { WorkspaceDeliverableKind } from "../types/workspaceDeliverable";
+import type { ProjectScopedWorkspaceMetricKind } from "../types/workspaceMetric";
 import type {
   ProjectOverview,
   ProjectOverviewScopeStages,
@@ -25,6 +26,7 @@ interface ProjectOverviewPageProps {
     item?: ProjectNavigationItem,
   ) => void;
   onOpenDeliverables: (kind: WorkspaceDeliverableKind) => void;
+  onOpenMetric: (kind: ProjectScopedWorkspaceMetricKind) => void;
   onEditProject: () => void;
 }
 
@@ -112,6 +114,7 @@ function ProjectOverviewPage({
   currentProject,
   onNavigate,
   onOpenDeliverables,
+  onOpenMetric,
   onEditProject,
 }: ProjectOverviewPageProps) {
   const [overview, setOverview] = useState<ProjectOverview | null>(null);
@@ -191,11 +194,12 @@ function ProjectOverviewPage({
   const assessedPassRate = overview
     ? calculatePercent(overview.testItems.passed, assessedTestItems)
     : 0;
-  const subsystemHandoverPercent = overview
-    ? calculatePercent(
-        overview.scope.subsystems.handedOver,
-        overview.scope.subsystems.total,
-      )
+  const commissionedSystems = overview
+    ? overview.scope.systems.commissioned +
+      overview.scope.systems.handedOver
+    : 0;
+  const systemCommissioningPercent = overview
+    ? calculatePercent(commissionedSystems, overview.scope.systems.total)
     : 0;
   const readinessRows: ReadinessRowData[] = overview
     ? [
@@ -276,7 +280,9 @@ function ProjectOverviewPage({
                   className="home-project-metrics"
                   aria-label="Project commissioning summary"
                 >
-                  <div
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("Assets")}
                     className={`home-project-metric ${
                       overview.assets.total === 0
                         ? "neutral"
@@ -296,8 +302,10 @@ function ProjectOverviewPage({
                         ? "No assets recorded"
                         : `${overview.assets.completed} of ${overview.assets.total} assets`}
                     </small>
-                  </div>
-                  <div
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenMetric("test_results")}
                     className={`home-project-metric ${
                       assessedTestItems === 0
                         ? "neutral"
@@ -319,8 +327,10 @@ function ProjectOverviewPage({
                         ? "No assessed test items"
                         : `${overview.testItems.passed} passed · ${overview.testItems.failed} failed`}
                     </small>
-                  </div>
-                  <div
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("Issues")}
                     className={`home-project-metric ${
                       overview.issues.active > 0
                         ? "negative"
@@ -334,28 +344,30 @@ function ProjectOverviewPage({
                         ? "No issues need attention"
                         : `${overview.issues.critical} critical · ${overview.issues.overdue} overdue`}
                     </small>
-                  </div>
-                  <div
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("Systems")}
                     className={`home-project-metric ${
-                      overview.scope.subsystems.total === 0
+                      overview.scope.systems.total === 0
                         ? "neutral"
-                        : subsystemHandoverPercent === 100
+                        : systemCommissioningPercent === 100
                           ? "positive"
                           : "accent"
                     }`}
                   >
-                    <span>Subsystem handover</span>
+                    <span>System commissioning</span>
                     <strong>
-                      {overview.scope.subsystems.total === 0
+                      {overview.scope.systems.total === 0
                         ? "-"
-                        : `${subsystemHandoverPercent}%`}
+                        : `${systemCommissioningPercent}%`}
                     </strong>
                     <small>
-                      {overview.scope.subsystems.total === 0
-                        ? "No subsystems recorded"
-                        : `${overview.scope.subsystems.handedOver} of ${overview.scope.subsystems.total} handed over`}
+                      {overview.scope.systems.total === 0
+                        ? "No systems recorded"
+                        : `${commissionedSystems} of ${overview.scope.systems.total} systems commissioned`}
                     </small>
-                  </div>
+                  </button>
                 </div>
 
                 <div className="home-closeout-row overview-closeout-row">

@@ -104,22 +104,22 @@ describe("workspace metric entries", () => {
   it("matches every Home metric card total", async () => {
     const analytics = await getWorkspaceAnalytics();
 
-    expect(await listWorkspaceMetricEntries("assets", now)).toHaveLength(
+    expect(await listWorkspaceMetricEntries("assets", { now })).toHaveLength(
       analytics.assets.total,
     );
-    expect(await listWorkspaceMetricEntries("test_results", now)).toHaveLength(
+    expect(await listWorkspaceMetricEntries("test_results", { now })).toHaveLength(
       analytics.tests.assessed,
     );
-    expect(await listWorkspaceMetricEntries("active_issues", now)).toHaveLength(
+    expect(await listWorkspaceMetricEntries("active_issues", { now })).toHaveLength(
       analytics.issues.active,
     );
     expect(
-      await listWorkspaceMetricEntries("attention_projects", now),
+      await listWorkspaceMetricEntries("attention_projects", { now }),
     ).toHaveLength(analytics.projectsRequiringAttention.total);
   });
 
   it("lists outstanding assets first with their system label", async () => {
-    const entries = await listWorkspaceMetricEntries("assets", now);
+    const entries = await listWorkspaceMetricEntries("assets", { now });
 
     expect(entries.map((entry) => entry.id)).toEqual([
       "blocked", "started", "idle", "done",
@@ -132,7 +132,7 @@ describe("workspace metric entries", () => {
   });
 
   it("lists only assessed test items, failures first, with their parent record", async () => {
-    const entries = await listWorkspaceMetricEntries("test_results", now);
+    const entries = await listWorkspaceMetricEntries("test_results", { now });
 
     expect(entries.map((entry) => [entry.id, entry.result])).toEqual([
       ["failed", "fail"],
@@ -144,8 +144,29 @@ describe("workspace metric entries", () => {
     });
   });
 
+  it("scopes entry lists to one project", async () => {
+    const options = { projectId: "north", now };
+
+    expect(
+      (await listWorkspaceMetricEntries("assets", options)).map((entry) => entry.id),
+    ).toEqual(["started", "done"]);
+    expect(
+      (await listWorkspaceMetricEntries("test_results", options)).map(
+        (entry) => entry.id,
+      ),
+    ).toEqual(["failed", "passed"]);
+    expect(
+      (await listWorkspaceMetricEntries("active_issues", options)).map(
+        (entry) => entry.id,
+      ),
+    ).toEqual(["critical"]);
+    await expect(
+      listWorkspaceMetricEntries("attention_projects", options),
+    ).rejects.toThrow();
+  });
+
   it("flags overdue active issues using the local calendar date", async () => {
-    const entries = await listWorkspaceMetricEntries("active_issues", now);
+    const entries = await listWorkspaceMetricEntries("active_issues", { now });
 
     expect(entries.map((entry) => entry.id)).toEqual([
       "critical", "archived", "blank-due", "due-today", "overdue",
@@ -157,7 +178,7 @@ describe("workspace metric entries", () => {
   });
 
   it("lists active projects with each attention reason counted", async () => {
-    expect(await listWorkspaceMetricEntries("attention_projects", now)).toEqual([
+    expect(await listWorkspaceMetricEntries("attention_projects", { now })).toEqual([
       {
         kind: "attention_projects", id: "north", projectId: "north",
         projectName: "North", criticalIssues: 1, overdueIssues: 0,

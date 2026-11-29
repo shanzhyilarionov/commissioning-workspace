@@ -10,17 +10,27 @@ import {
   matchesWorkspaceMetricFilter,
   workspaceMetricFilters,
 } from "../services/workspaceMetricFilters";
+import type { Project } from "../types/project";
 import {
   workspaceMetricLabels,
+  type ProjectScopedWorkspaceMetricKind,
   type WorkspaceMetricEntry,
   type WorkspaceMetricKind,
 } from "../types/workspaceMetric";
 
-interface WorkspaceMetricPageProps {
-  kind: WorkspaceMetricKind;
-  onBack: () => void;
-  onOpenEntry: (entry: WorkspaceMetricEntry) => void;
-}
+type WorkspaceMetricPageProps =
+  | {
+      kind: WorkspaceMetricKind;
+      project?: null;
+      onBack: () => void;
+      onOpenEntry: (entry: WorkspaceMetricEntry) => void;
+    }
+  | {
+      kind: ProjectScopedWorkspaceMetricKind;
+      project: Project;
+      onBack: () => void;
+      onOpenEntry: (entry: WorkspaceMetricEntry) => void;
+    };
 
 const descriptions: Record<WorkspaceMetricKind, string> = {
   assets: "Every asset across your workspace, including archived projects.",
@@ -32,11 +42,26 @@ const descriptions: Record<WorkspaceMetricKind, string> = {
     "Active projects with critical or overdue issues, failed test items, or blocked assets.",
 };
 
+const projectDescriptions: Record<ProjectScopedWorkspaceMetricKind, string> = {
+  assets: "Every asset in",
+  test_results: "Every passed or failed test item in",
+  active_issues: "Open and in-progress issues in",
+};
+
 const searchPlaceholders: Record<WorkspaceMetricKind, string> = {
   assets: "Search assets, projects, or systems...",
   test_results: "Search test items, projects, or records...",
   active_issues: "Search issues or projects...",
   attention_projects: "Search projects...",
+};
+
+const projectSearchPlaceholders: Record<
+  ProjectScopedWorkspaceMetricKind,
+  string
+> = {
+  assets: "Search assets or systems...",
+  test_results: "Search test items or records...",
+  active_issues: "Search issues...",
 };
 
 function formatLabel(value: string): string {
@@ -130,14 +155,14 @@ function CountCell({ value }: { value: number }) {
   );
 }
 
-function renderHeader(kind: WorkspaceMetricKind) {
+function renderHeader(kind: WorkspaceMetricKind, showProject: boolean) {
   switch (kind) {
     case "assets":
       return (
         <tr>
           <th>Asset</th>
           <th>Name</th>
-          <th>Project</th>
+          {showProject && <th>Project</th>}
           <th>System</th>
           <th className="status-column">Status</th>
         </tr>
@@ -146,7 +171,7 @@ function renderHeader(kind: WorkspaceMetricKind) {
       return (
         <tr>
           <th>Test item</th>
-          <th>Project</th>
+          {showProject && <th>Project</th>}
           <th>Record</th>
           <th className="status-column">Result</th>
         </tr>
@@ -155,7 +180,7 @@ function renderHeader(kind: WorkspaceMetricKind) {
       return (
         <tr>
           <th>Issue</th>
-          <th>Project</th>
+          {showProject && <th>Project</th>}
           <th className="status-column">Priority</th>
           <th className="status-column">Status</th>
           <th>Due date</th>
@@ -176,6 +201,7 @@ function renderHeader(kind: WorkspaceMetricKind) {
 
 function renderCells(
   entry: WorkspaceMetricEntry,
+  showProject: boolean,
   onOpenEntry: (entry: WorkspaceMetricEntry) => void,
 ) {
   switch (entry.kind) {
@@ -188,7 +214,7 @@ function renderCells(
             </TitleButton>
           </td>
           <td>{entry.name || "-"}</td>
-          <td>{entry.projectName}</td>
+          {showProject && <td>{entry.projectName}</td>}
           <td>{entry.system || "-"}</td>
           <td className="status-cell">
             <span className={`status-badge ${entry.status}`}>
@@ -205,7 +231,7 @@ function renderCells(
               {entry.description}
             </TitleButton>
           </td>
-          <td>{entry.projectName}</td>
+          {showProject && <td>{entry.projectName}</td>}
           <td>{entry.recordTitle}</td>
           <td className="status-cell">
             <span className={`test-item-result ${entry.result}`}>
@@ -222,7 +248,7 @@ function renderCells(
               {entry.title}
             </TitleButton>
           </td>
-          <td>{entry.projectName}</td>
+          {showProject && <td>{entry.projectName}</td>}
           <td className="status-cell">
             <span className={`status-badge issue-priority-${entry.priority}`}>
               {formatLabel(entry.priority)}
@@ -262,6 +288,7 @@ function renderCells(
 
 export default function WorkspaceMetricPage({
   kind,
+  project = null,
   onBack,
   onOpenEntry,
 }: WorkspaceMetricPageProps) {
@@ -273,15 +300,23 @@ export default function WorkspaceMetricPage({
   const [filter, setFilter] = useState("all");
   const [projectFilter, setProjectFilter] = useState("all");
   const filterDefinition = workspaceMetricFilters[kind];
-  const showProjectFilter = kind !== "attention_projects";
+  const isProjectScoped = project !== null;
+  const showProjectFilter = !isProjectScoped && kind !== "attention_projects";
+  const projectId = project?.id ?? null;
   const label = workspaceMetricLabels[kind];
+  const description = isProjectScoped
+    ? `${projectDescriptions[kind as ProjectScopedWorkspaceMetricKind]} ${project.name}.`
+    : descriptions[kind];
+  const searchPlaceholder = isProjectScoped
+    ? projectSearchPlaceholders[kind as ProjectScopedWorkspaceMetricKind]
+    : searchPlaceholders[kind];
 
   useEffect(() => {
     let cancelled = false;
     setIsLoading(true);
     setLoadError(null);
 
-    listWorkspaceMetricEntries(kind)
+    listWorkspaceMetricEntries(kind, { projectId })
       .then((result) => {
         if (!cancelled) {
           setEntries(result);
@@ -303,7 +338,7 @@ export default function WorkspaceMetricPage({
     return () => {
       cancelled = true;
     };
-  }, [kind, refreshSequence]);
+  }, [kind, projectId, refreshSequence]);
 
   const { options, projects } = getWorkspaceMetricFilterOptions(
     kind,
@@ -331,10 +366,10 @@ export default function WorkspaceMetricPage({
             onClick={onBack}
           >
             <span aria-hidden="true">←</span>
-            Back to Home
+            {isProjectScoped ? "Back to Overview" : "Back to Home"}
           </button>
           <h3>{label}</h3>
-          <p>{descriptions[kind]}</p>
+          <p>{description}</p>
         </div>
       </div>
 
@@ -343,7 +378,7 @@ export default function WorkspaceMetricPage({
           className="project-search-input"
           type="search"
           aria-label={`Search ${label.toLowerCase()}`}
-          placeholder={searchPlaceholders[kind]}
+          placeholder={searchPlaceholder}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -404,15 +439,19 @@ export default function WorkspaceMetricPage({
         </div>
       ) : (
         <FixedHeaderTable
-          className={`projects-table workspace-metric-table ${kind}`}
-          ariaLabel={`${label} across all projects`}
-          header={renderHeader(kind)}
+          className={`projects-table workspace-metric-table ${kind}${
+            isProjectScoped ? " project-scoped" : ""
+          }`}
+          ariaLabel={`${label} ${
+            isProjectScoped ? `for ${project.name}` : "across all projects"
+          }`}
+          header={renderHeader(kind, !isProjectScoped)}
           body={visibleEntries.map((entry) => (
             <ClickableTableRow
               key={entry.id}
               onOpen={() => onOpenEntry(entry)}
             >
-              {renderCells(entry, onOpenEntry)}
+              {renderCells(entry, !isProjectScoped, onOpenEntry)}
             </ClickableTableRow>
           ))}
         />
