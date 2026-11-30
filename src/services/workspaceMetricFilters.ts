@@ -90,7 +90,10 @@ export function matchesWorkspaceMetricFilter(
 }
 
 /* Each filter lists only the choices that still return rows under the other
-   filter, so picking an option never leads to an unexplained empty table. */
+   filter, so picking an option never leads to an unexplained empty table.
+   The selected option always stays listed, because a page can open with a
+   preset filter (for example from an Immediate attention count of zero) and
+   the dropdown must keep showing what is actually applied. */
 export function getWorkspaceMetricFilterOptions(
   kind: WorkspaceMetricKind,
   entries: readonly WorkspaceMetricEntry[],
@@ -100,8 +103,10 @@ export function getWorkspaceMetricFilterOptions(
   const projectScoped = entries.filter(
     (entry) => projectFilter === "all" || entry.projectId === projectFilter,
   );
-  const options = getFilterOptions(kind).filter((option) =>
-    projectScoped.some((entry) => matchesOption(option, kind, entry)),
+  const options = getFilterOptions(kind).filter(
+    (option) =>
+      option.value === filter ||
+      projectScoped.some((entry) => matchesOption(option, kind, entry)),
   );
   const projects = new Map<string, string>();
 

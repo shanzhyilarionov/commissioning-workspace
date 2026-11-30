@@ -26,20 +26,21 @@ import type {
   TestRecordStatus,
   TestRecordType,
 } from "../types/testRecord";
+import type {
+  TestRecordFilterPreset,
+  TestRecordStatusFilter,
+} from "../types/navigation";
 import TestRecordDetailPage from "./TestRecordDetailPage";
 import FilterSelect from "../components/FilterSelect";
 
 interface ChecklistsTestsPageProps {
   currentProject: Project;
+  filterPreset?: TestRecordFilterPreset | null;
 }
 
 type TestRecordTypeFilter =
   | "all"
   | TestRecordType;
-
-type TestRecordStatusFilter =
-  | "all"
-  | TestRecordStatus;
 
 function formatTestRecordType(
   recordType: TestRecordType,
@@ -98,6 +99,7 @@ function sortTestRecords(
 
 function ChecklistsTestsPage({
   currentProject,
+  filterPreset = null,
 }: ChecklistsTestsPageProps) {
   const [testRecords, setTestRecords] =
     useState<TestRecord[]>([]);
@@ -118,7 +120,9 @@ function ChecklistsTestsPage({
     useState<TestRecordTypeFilter>("all");
 
   const [statusFilter, setStatusFilter] =
-    useState<TestRecordStatusFilter>("all");
+    useState<TestRecordStatusFilter>(
+      filterPreset?.status ?? "all",
+    );
 
   const [
     isTestRecordModalOpen,
@@ -270,7 +274,6 @@ function ChecklistsTestsPage({
 
     setSearchQuery("");
     setTypeFilter("all");
-    setStatusFilter("all");
 
     setEditingTestRecord(null);
     setIsTestRecordModalOpen(false);
@@ -290,6 +293,12 @@ function ChecklistsTestsPage({
     };
   }, [currentProject.id]);
 
+  useEffect(() => {
+    setStatusFilter(
+      filterPreset?.status ?? "all",
+    );
+  }, [currentProject.id, filterPreset]);
+
   const filteredTestRecords =
     useMemo(() => {
       const normalizedQuery =
@@ -306,8 +315,11 @@ function ChecklistsTestsPage({
 
           const matchesStatus =
             statusFilter === "all" ||
-            testRecord.status ===
-              statusFilter;
+            (statusFilter ===
+            "has_failed_items"
+              ? testRecord.failedItemCount > 0
+              : testRecord.status ===
+                statusFilter);
 
           const searchableText = [
             testRecord.title,
@@ -628,6 +640,10 @@ function ChecklistsTestsPage({
 
             <option value="blocked">
               Blocked
+            </option>
+
+            <option value="has_failed_items">
+              Has failed items
             </option>
           </FilterSelect>
 

@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import ActivityHistoryModal from "../components/ActivityHistoryModal";
 import AuditEventDetailModal from "../components/AuditEventDetailModal";
+import ImmediateAttentionPanel, {
+  type ImmediateAttentionItem,
+} from "../components/ImmediateAttentionPanel";
 import PieChart, { type PieChartSegment } from "../components/PieChart";
 import { progressWidthStyle } from "../styles/layout/progress";
 import { listAuditEvents } from "../repositories/auditRepository";
@@ -9,6 +12,7 @@ import type { AuditEvent } from "../types/audit";
 import {
   getAuditDestinationPage,
   type AttentionDestinationPage,
+  type ListFilterPreset,
   type ProjectNavigationItem,
 } from "../types/navigation";
 import type { Project } from "../types/project";
@@ -27,8 +31,18 @@ interface ProjectOverviewPageProps {
   ) => void;
   onOpenDeliverables: (kind: WorkspaceDeliverableKind) => void;
   onOpenMetric: (kind: ProjectScopedWorkspaceMetricKind) => void;
+  onOpenFilteredList: (preset: ListFilterPreset) => void;
   onEditProject: () => void;
 }
+
+// Each Immediate attention count opens the project's own list page with the
+// filters that reproduce that count.
+const attentionPresets: Record<ImmediateAttentionItem, ListFilterPreset> = {
+  critical_issues: { page: "Issues", status: "active", priority: "critical" },
+  overdue_issues: { page: "Issues", status: "overdue", priority: "all" },
+  failed_test_items: { page: "Checklists & Tests", status: "has_failed_items" },
+  blocked_assets: { page: "Assets", status: "blocked" },
+};
 
 interface ReadinessRowData {
   label: string;
@@ -115,6 +129,7 @@ function ProjectOverviewPage({
   onNavigate,
   onOpenDeliverables,
   onOpenMetric,
+  onOpenFilteredList,
   onEditProject,
 }: ProjectOverviewPageProps) {
   const [overview, setOverview] = useState<ProjectOverview | null>(null);
@@ -371,31 +386,17 @@ function ProjectOverviewPage({
                 </div>
 
                 <div className="home-closeout-row overview-closeout-row">
-                  <section
-                    className="home-panel home-attention-panel"
-                    aria-label="Immediate attention"
-                    title="Critical active and overdue active issue counts may overlap."
-                  >
-                    <h4>Immediate attention</h4>
-                    <div className="home-attention-items">
-                      <div>
-                        <span>Critical active</span>
-                        <strong>{overview.issues.critical}</strong>
-                      </div>
-                      <div>
-                        <span>Overdue active</span>
-                        <strong>{overview.issues.overdue}</strong>
-                      </div>
-                      <div>
-                        <span>Failed test items</span>
-                        <strong>{overview.testItems.failed}</strong>
-                      </div>
-                      <div>
-                        <span>Blocked assets</span>
-                        <strong>{overview.assets.blocked}</strong>
-                      </div>
-                    </div>
-                  </section>
+                  <ImmediateAttentionPanel
+                    counts={{
+                      critical_issues: overview.issues.critical,
+                      overdue_issues: overview.issues.overdue,
+                      failed_test_items: overview.testItems.failed,
+                      blocked_assets: overview.assets.blocked,
+                    }}
+                    onOpen={(item) =>
+                      onOpenFilteredList(attentionPresets[item])
+                    }
+                  />
 
                   <section
                     className="home-panel home-readiness-panel"

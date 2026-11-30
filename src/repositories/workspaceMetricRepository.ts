@@ -9,7 +9,7 @@ import type {
   WorkspaceMetricKind,
   WorkspaceTestResultEntry,
 } from "../types/workspaceMetric";
-import { toLocalDateString } from "./workspaceAnalyticsRepository";
+import { toLocalDateString } from "../services/localDate";
 
 // Each list reproduces the population counted by the matching Home metric card
 // in workspaceAnalyticsRepository, so the totals on both screens always agree.

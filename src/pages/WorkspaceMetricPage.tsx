@@ -22,12 +22,14 @@ type WorkspaceMetricPageProps =
   | {
       kind: WorkspaceMetricKind;
       project?: null;
+      filter?: string;
       onBack: () => void;
       onOpenEntry: (entry: WorkspaceMetricEntry) => void;
     }
   | {
       kind: ProjectScopedWorkspaceMetricKind;
       project: Project;
+      filter?: string;
       onBack: () => void;
       onOpenEntry: (entry: WorkspaceMetricEntry) => void;
     };
@@ -289,6 +291,7 @@ function renderCells(
 export default function WorkspaceMetricPage({
   kind,
   project = null,
+  filter: initialFilter = "all",
   onBack,
   onOpenEntry,
 }: WorkspaceMetricPageProps) {
@@ -297,7 +300,7 @@ export default function WorkspaceMetricPage({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshSequence, setRefreshSequence] = useState(0);
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState(initialFilter);
   const [projectFilter, setProjectFilter] = useState("all");
   const filterDefinition = workspaceMetricFilters[kind];
   const isProjectScoped = project !== null;

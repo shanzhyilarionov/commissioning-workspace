@@ -1,4 +1,5 @@
 import { getDatabase } from "../services/database";
+import { toLocalDateString } from "../services/localDate";
 import { listStructureReadinessSummaries } from "./readinessRepository";
 import type {
   AttentionItemType,
@@ -79,15 +80,6 @@ function toNumber(value: number | null | undefined): number {
   return Number(value ?? 0);
 }
 
-function getLocalDateString(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
-
 function parseDetails(value: string): Record<string, unknown> {
   try {
     const parsed = JSON.parse(value) as unknown;
@@ -163,7 +155,7 @@ export async function getProjectOverview(
   projectId: string,
 ): Promise<ProjectOverview> {
   const database = await getDatabase();
-  const today = getLocalDateString();
+  const today = toLocalDateString(new Date());
   const sevenDaysAgo = new Date();
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 

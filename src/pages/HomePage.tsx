@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import ClickableTableRow from "../components/ClickableTableRow";
 import FixedHeaderTable from "../components/FixedHeaderTable";
+import ImmediateAttentionPanel, {
+  type ImmediateAttentionItem,
+} from "../components/ImmediateAttentionPanel";
 import PieChart, { type PieChartSegment } from "../components/PieChart";
 import { progressWidthStyle } from "../styles/layout/progress";
 import { useWeeklyActivityChartLayout } from "../styles/layout/useWeeklyActivityChartLayout";
@@ -20,10 +23,22 @@ interface HomePageProps {
   onContinueWorking: () => void;
   onOpenProject: (projectId: string) => void;
   onOpenDeliverables: (kind: WorkspaceDeliverableKind) => void;
-  onOpenMetric: (kind: WorkspaceMetricKind) => void;
+  onOpenMetric: (kind: WorkspaceMetricKind, filter?: string) => void;
 }
 
 type DashboardTone = "positive" | "accent" | "negative" | "neutral";
+
+// Each Immediate attention count opens the matching workspace drill-down with
+// its filter preset. Filter values match workspaceMetricFilters.
+const attentionDestinations: Record<
+  ImmediateAttentionItem,
+  { kind: WorkspaceMetricKind; filter: string }
+> = {
+  critical_issues: { kind: "active_issues", filter: "critical" },
+  overdue_issues: { kind: "active_issues", filter: "overdue" },
+  failed_test_items: { kind: "test_results", filter: "fail" },
+  blocked_assets: { kind: "assets", filter: "blocked" },
+};
 
 function formatRelativeTime(value: string, currentTime: Date): string {
   const timestamp = new Date(value);
@@ -475,7 +490,7 @@ function AnalyticsContent({
   onContinueWorking: () => void;
   onOpenProject: (projectId: string) => void;
   onOpenDeliverables: (kind: WorkspaceDeliverableKind) => void;
-  onOpenMetric: (kind: WorkspaceMetricKind) => void;
+  onOpenMetric: (kind: WorkspaceMetricKind, filter?: string) => void;
 }) {
   const assetCompletionPercent =
     analytics.assets.total === 0
@@ -701,31 +716,18 @@ function AnalyticsContent({
       </div>
 
       <div className="home-closeout-row">
-        <section
-          className="home-panel home-attention-panel"
-          aria-label="Immediate attention"
-          title="Critical active and overdue active issue counts may overlap."
-        >
-          <h4>Immediate attention</h4>
-          <div className="home-attention-items">
-            <div>
-              <span>Critical active</span>
-              <strong>{analytics.issues.critical}</strong>
-            </div>
-            <div>
-              <span>Overdue active</span>
-              <strong>{analytics.issues.overdue}</strong>
-            </div>
-            <div>
-              <span>Failed test items</span>
-              <strong>{analytics.tests.failed}</strong>
-            </div>
-            <div>
-              <span>Blocked assets</span>
-              <strong>{analytics.assets.blocked}</strong>
-            </div>
-          </div>
-        </section>
+        <ImmediateAttentionPanel
+          counts={{
+            critical_issues: analytics.issues.critical,
+            overdue_issues: analytics.issues.overdue,
+            failed_test_items: analytics.tests.failed,
+            blocked_assets: analytics.assets.blocked,
+          }}
+          onOpen={(item) => {
+            const { kind, filter } = attentionDestinations[item];
+            onOpenMetric(kind, filter);
+          }}
+        />
 
         <section
           className="home-panel home-readiness-panel"

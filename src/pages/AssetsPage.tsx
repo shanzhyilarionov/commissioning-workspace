@@ -23,6 +23,8 @@ import type {
 import type { Project } from "../types/project";
 import {
   isAuditNavigationItem,
+  type AssetFilterPreset,
+  type AssetStatusFilter,
   type AssetStructureNavigation,
   type ProjectNavigationItem,
 } from "../types/navigation";
@@ -36,10 +38,9 @@ interface AssetsPageProps {
   currentProject: Project;
   attentionItem?: ProjectNavigationItem | null;
   structureNavigation: AssetStructureNavigation | null;
+  filterPreset?: AssetFilterPreset | null;
   onOpenSystem: (systemId: string | null) => void;
 }
-
-type AssetStatusFilter = "all" | AssetStatus;
 
 function formatAssetStatus(status: AssetStatus) {
   switch (status) {
@@ -95,6 +96,7 @@ function AssetsPage({
   currentProject,
   attentionItem = null,
   structureNavigation,
+  filterPreset = null,
   onOpenSystem,
 }: AssetsPageProps) {
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -105,7 +107,7 @@ function AssetsPage({
   const [searchQuery, setSearchQuery] = useState("");
   const [systemFilter, setSystemFilter] = useState("all");
   const [statusFilter, setStatusFilter] =
-    useState<AssetStatusFilter>("all");
+    useState<AssetStatusFilter>(filterPreset?.status ?? "all");
   const [isAssetModalOpen, setIsAssetModalOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<Asset | null>(null);
   const [assetToDelete, setAssetToDelete] = useState<Asset | null>(null);
@@ -122,9 +124,9 @@ function AssetsPage({
         ? structureNavigation.systemId ?? "unassigned"
         : "all",
     );
-    setStatusFilter("all");
+    setStatusFilter(filterPreset?.status ?? "all");
     setOpenMenuAssetId(null);
-  }, [structureNavigation]);
+  }, [structureNavigation, filterPreset]);
 
   useEffect(() => {
     if (

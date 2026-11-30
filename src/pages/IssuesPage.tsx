@@ -22,15 +22,20 @@ import type {
   IssuePriority,
   IssueStatus,
 } from "../types/issue";
+import type {
+  IssueFilterPreset,
+  IssuePriorityFilter,
+  IssueStatusFilter,
+} from "../types/navigation";
 import type { Project } from "../types/project";
 import FilterSelect from "../components/FilterSelect";
+import { matchesIssueFilters } from "../services/issueFilters";
+import { toLocalDateString } from "../services/localDate";
 
 interface IssuesPageProps {
   currentProject: Project;
+  filterPreset?: IssueFilterPreset | null;
 }
-
-type IssueStatusFilter = "all" | IssueStatus;
-type IssuePriorityFilter = "all" | IssuePriority;
 
 const priorityOrder: Record<IssuePriority, number> = {
   critical: 0,
@@ -88,15 +93,18 @@ function sortIssues(issues: Issue[]) {
   });
 }
 
-function IssuesPage({ currentProject }: IssuesPageProps) {
+function IssuesPage({ currentProject, filterPreset = null }: IssuesPageProps) {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<IssueStatusFilter>("all");
-  const [priorityFilter, setPriorityFilter] =
-    useState<IssuePriorityFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<IssueStatusFilter>(
+    filterPreset?.status ?? "all",
+  );
+  const [priorityFilter, setPriorityFilter] = useState<IssuePriorityFilter>(
+    filterPreset?.priority ?? "all",
+  );
   const [isIssueModalOpen, setIsIssueModalOpen] = useState(false);
   const [editingIssue, setEditingIssue] = useState<Issue | null>(null);
   const [issueToDelete, setIssueToDelete] = useState<Issue | null>(null);
@@ -166,8 +174,6 @@ function IssuesPage({ currentProject }: IssuesPageProps) {
     }
 
     setSearchQuery("");
-    setStatusFilter("all");
-    setPriorityFilter("all");
     setEditingIssue(null);
     setIsIssueModalOpen(false);
     setIssueToDelete(null);
@@ -183,14 +189,16 @@ function IssuesPage({ currentProject }: IssuesPageProps) {
     };
   }, [currentProject.id]);
 
-    const filteredIssues = useMemo(() => {
+  useEffect(() => {
+    setStatusFilter(filterPreset?.status ?? "all");
+    setPriorityFilter(filterPreset?.priority ?? "all");
+  }, [currentProject.id, filterPreset]);
+
+  const filteredIssues = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
+    const today = toLocalDateString(new Date());
 
     return issues.filter((issue) => {
-      const matchesStatus =
-        statusFilter === "all" || issue.status === statusFilter;
-      const matchesPriority =
-        priorityFilter === "all" || issue.priority === priorityFilter;
       const searchableText = [
         issue.title,
         issue.description,
@@ -204,7 +212,10 @@ function IssuesPage({ currentProject }: IssuesPageProps) {
         normalizedQuery.length === 0 ||
         searchableText.includes(normalizedQuery);
 
-      return matchesStatus && matchesPriority && matchesSearch;
+      return (
+        matchesIssueFilters(issue, statusFilter, priorityFilter, today) &&
+        matchesSearch
+      );
     });
   }, [issues, priorityFilter, searchQuery, statusFilter]);
 
@@ -375,6 +386,8 @@ function IssuesPage({ currentProject }: IssuesPageProps) {
             }
           >
             <option value="all">All statuses</option>
+            <option value="active">Active</option>
+            <option value="overdue">Overdue</option>
             <option value="open">Open</option>
             <option value="in_progress">In progress</option>
             <option value="resolved">Resolved</option>

@@ -50,6 +50,7 @@ import {
   isAuditNavigationItem,
   type AssetStructureNavigation,
   type AttentionDestinationPage,
+  type ListFilterPreset,
   type ProjectNavigationItem,
 } from "./types/navigation";
 import type { ReportingIdentity } from "./types/reportingIdentity";
@@ -103,9 +104,13 @@ function App() {
     useState<Project | null>(null);
   const [workspaceMetricSelection, setWorkspaceMetricSelection] =
     useState<
-      | { kind: WorkspaceMetricKind; project: null }
-      | { kind: ProjectScopedWorkspaceMetricKind; project: Project }
-    >({ kind: "assets", project: null });
+      | { kind: WorkspaceMetricKind; project: null; filter: string }
+      | {
+          kind: ProjectScopedWorkspaceMetricKind;
+          project: Project;
+          filter: string;
+        }
+    >({ kind: "assets", project: null, filter: "all" });
   const [projects, setProjects] = useState<Project[]>([]);
   const [reportingIdentity, setReportingIdentity] = useState<ReportingIdentity>(
     EMPTY_REPORTING_IDENTITY,
@@ -117,6 +122,8 @@ function App() {
   const [selectedSystemId, setSelectedSystemId] = useState<string | null>(null);
   const [assetStructureNavigation, setAssetStructureNavigation] =
     useState<AssetStructureNavigation | null>(null);
+  const [listFilterPreset, setListFilterPreset] =
+    useState<ListFilterPreset | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
@@ -288,6 +295,7 @@ function App() {
       setAttentionNavigation(null);
       setSelectedSystemId(null);
       setAssetStructureNavigation(null);
+      setListFilterPreset(null);
       setActivePage("Home");
     }
   }, [activePage, hasProjects, isLoadingProjects, projectLoadError]);
@@ -296,7 +304,13 @@ function App() {
     setAttentionNavigation(null);
     setSelectedSystemId(null);
     setAssetStructureNavigation(null);
+    setListFilterPreset(null);
     setActivePage(page);
+  }
+
+  function handleOpenFilteredList(preset: ListFilterPreset) {
+    handleNavigation(preset.page);
+    setListFilterPreset(preset);
   }
 
   function handleOpenSystem(systemId: string | null) {
@@ -353,8 +367,11 @@ function App() {
     });
   }
 
-  function handleOpenWorkspaceMetric(kind: WorkspaceMetricKind) {
-    setWorkspaceMetricSelection({ kind, project: null });
+  function handleOpenWorkspaceMetric(
+    kind: WorkspaceMetricKind,
+    filter = "all",
+  ) {
+    setWorkspaceMetricSelection({ kind, project: null, filter });
     handleNavigation("Workspace metric");
   }
 
@@ -362,7 +379,7 @@ function App() {
     kind: ProjectScopedWorkspaceMetricKind,
     project: Project,
   ) {
-    setWorkspaceMetricSelection({ kind, project });
+    setWorkspaceMetricSelection({ kind, project, filter: "all" });
     handleNavigation("Workspace metric");
   }
 
@@ -404,6 +421,7 @@ function App() {
     item?: ProjectNavigationItem,
   ) {
     setAssetStructureNavigation(null);
+    setListFilterPreset(null);
     setSelectedSystemId(
       item && isAuditNavigationItem(item) && item.entityType === "subsystem"
         ? item.parentId
@@ -606,6 +624,7 @@ function App() {
     setIsDeletingProject(false);
     setProjectDeleteError(null);
     setAttentionNavigation(null);
+    setListFilterPreset(null);
     setProjectLoadError(null);
     setIsLoadingProjects(false);
     setActivePage("Home");
@@ -730,7 +749,7 @@ function App() {
       case "Workspace metric":
         return (
           <WorkspaceMetricPage
-            key={`${workspaceMetricSelection.kind}:${workspaceMetricSelection.project?.id ?? "workspace"}`}
+            key={`${workspaceMetricSelection.kind}:${workspaceMetricSelection.project?.id ?? "workspace"}:${workspaceMetricSelection.filter}`}
             {...workspaceMetricSelection}
             onBack={() => {
               if (workspaceMetricSelection.project) {
@@ -795,6 +814,7 @@ function App() {
             onOpenMetric={(kind) =>
               handleOpenProjectMetric(kind, currentProject)
             }
+            onOpenFilteredList={handleOpenFilteredList}
             onEditProject={() => setEditingProject(currentProject)}
           />
         );
@@ -834,6 +854,9 @@ function App() {
                 : null
             }
             structureNavigation={assetStructureNavigation}
+            filterPreset={
+              listFilterPreset?.page === "Assets" ? listFilterPreset : null
+            }
             onOpenSystem={handleOpenSystem}
           />
         );
@@ -845,7 +868,16 @@ function App() {
           );
         }
 
-        return <ChecklistsTestsPage currentProject={currentProject} />;
+        return (
+          <ChecklistsTestsPage
+            currentProject={currentProject}
+            filterPreset={
+              listFilterPreset?.page === "Checklists & Tests"
+                ? listFilterPreset
+                : null
+            }
+          />
+        );
 
       case "Issues":
         if (!currentProject) {
@@ -854,7 +886,14 @@ function App() {
           );
         }
 
-        return <IssuesPage currentProject={currentProject} />;
+        return (
+          <IssuesPage
+            currentProject={currentProject}
+            filterPreset={
+              listFilterPreset?.page === "Issues" ? listFilterPreset : null
+            }
+          />
+        );
 
       case "Documents":
         if (!currentProject) {

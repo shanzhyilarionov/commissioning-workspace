@@ -1,5 +1,8 @@
+import type { AssetStatus } from "./asset";
 import type { AuditEntityType } from "./audit";
+import type { IssuePriority, IssueStatus } from "./issue";
 import type { ProjectAttentionItem } from "./projectOverview";
+import type { TestRecordStatus } from "./testRecord";
 
 export type AttentionDestinationPage =
   | "Systems"
@@ -8,6 +11,38 @@ export type AttentionDestinationPage =
   | "Issues"
   | "Documents"
   | "Turnover packages";
+
+// "active" covers open and in-progress issues; "overdue" is the active subset
+// whose due date is before today.
+export type IssueStatusFilter = "all" | "active" | "overdue" | IssueStatus;
+export type IssuePriorityFilter = "all" | IssuePriority;
+export type AssetStatusFilter = "all" | AssetStatus;
+export type TestRecordStatusFilter =
+  | "all"
+  | "has_failed_items"
+  | TestRecordStatus;
+
+export interface IssueFilterPreset {
+  page: "Issues";
+  status: IssueStatusFilter;
+  priority: IssuePriorityFilter;
+}
+
+export interface AssetFilterPreset {
+  page: "Assets";
+  status: AssetStatusFilter;
+}
+
+export interface TestRecordFilterPreset {
+  page: "Checklists & Tests";
+  status: TestRecordStatusFilter;
+}
+
+// Opens a project list page with its filters already applied.
+export type ListFilterPreset =
+  | IssueFilterPreset
+  | AssetFilterPreset
+  | TestRecordFilterPreset;
 
 export interface AssetStructureNavigation {
   systemId: string | null;

@@ -32,9 +32,26 @@ describe("workspace metric filters", () => {
       ],
       projects: [["a", "Alpha"], ["b", "Beta"]],
     });
-    expect(getWorkspaceMetricFilterOptions("active_issues", issues, "overdue", "b")).toEqual({
+    expect(getWorkspaceMetricFilterOptions("active_issues", issues, "all", "b")).toEqual({
       options: [{ value: "critical", label: "Critical" }],
-      projects: [["a", "Alpha"]],
+      projects: [["a", "Alpha"], ["b", "Beta"]],
+    });
+  });
+
+  it("keeps a preset filter listed even when it matches no rows", () => {
+    const assets: WorkspaceMetricEntry[] = [
+      {
+        kind: "assets", id: "a1", projectId: "a", projectName: "Alpha",
+        tag: "P-101", name: "Pump", system: "Water", status: "completed",
+      },
+    ];
+
+    expect(getWorkspaceMetricFilterOptions("assets", assets, "blocked", "all")).toEqual({
+      options: [
+        { value: "blocked", label: "Blocked" },
+        { value: "completed", label: "Completed" },
+      ],
+      projects: [],
     });
   });
 

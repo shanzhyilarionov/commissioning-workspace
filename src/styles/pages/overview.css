@@ -298,11 +298,11 @@ button.overview-activity-item:hover {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.overview-closeout-row .home-attention-items > div:nth-child(n) {
+.overview-closeout-row .home-attention-items > .home-attention-item:nth-child(n) {
   border-right: 1px solid var(--color-border-subtle);
 }
 
-.overview-closeout-row .home-attention-items > div:nth-child(even) {
+.overview-closeout-row .home-attention-items > .home-attention-item:nth-child(even) {
   border-right: 0;
 }
 
@@ -415,11 +415,11 @@ button.overview-activity-item:hover {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  .overview-closeout-row .home-attention-items > div:nth-child(n) {
+  .overview-closeout-row .home-attention-items > .home-attention-item:nth-child(n) {
     border-right: 1px solid var(--color-border-subtle);
   }
 
-  .overview-closeout-row .home-attention-items > div:last-child {
+  .overview-closeout-row .home-attention-items > .home-attention-item:last-child {
     border-right: 0;
   }
 }

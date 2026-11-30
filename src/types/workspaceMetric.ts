@@ -2,8 +2,8 @@ import type { AssetStatus } from "./asset";
 import type { IssuePriority } from "./issue";
 
 export const workspaceMetricLabels = {
-  assets: "Asset completion",
-  test_results: "Assessed test pass rate",
+  assets: "Assets",
+  test_results: "Assessed test items",
   active_issues: "Active issues",
   attention_projects: "Projects requiring attention",
 } as const;
