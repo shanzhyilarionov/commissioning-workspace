@@ -13,7 +13,7 @@ import ReopenTestRecordModal from "../components/ReopenTestRecordModal";
 import TestItemModal from "../components/TestItemModal";
 import TestRecordCompletionModal from "../components/TestRecordCompletionModal";
 import { createIssueFromFailedTestItem } from "../repositories/commissioningWorkflowRepository";
-import { getCurrentOperator } from "../repositories/auditRepository";
+import { getReportingIdentity } from "../repositories/workspaceSettingsRepository";
 import {
   completeTestRecord,
   createTestItem,
@@ -24,19 +24,22 @@ import {
   reopenTestRecord,
   updateTestItem,
 } from "../repositories/testRecordRepository";
-import type { IssueStatus } from "../types/issue";
-import type {
-  TestItem,
-  TestItemInput,
-  TestItemResult,
-  TestRecord,
-  TestRecordCompletionInput,
-  TestRecordReopenInput,
-  TestRecordRevision,
-  TestRecordStatus,
-  TestRecordType,
+import { issueStatusLabels } from "../types/issue";
+import {
+  testItemResultLabels,
+  testRecordStatusLabels,
+  testRecordTypeLabels,
+  type TestItem,
+  type TestItemInput,
+  type TestItemResult,
+  type TestRecord,
+  type TestRecordCompletionInput,
+  type TestRecordReopenInput,
+  type TestRecordRevision,
 } from "../types/testRecord";
 import FilterSelect from "../components/FilterSelect";
+import { formatDate, formatDateTime } from "../services/format";
+import { getErrorMessage } from "../services/errors";
 
 interface TestRecordDetailPageProps {
   testRecord: TestRecord;
@@ -49,92 +52,6 @@ interface TestRecordDetailPageProps {
 type TestItemResultFilter =
   | "all"
   | TestItemResult;
-
-function formatRecordType(
-  recordType: TestRecordType,
-): string {
-  switch (recordType) {
-    case "checklist":
-      return "Checklist";
-    case "functional_test":
-      return "Functional test";
-  }
-}
-
-function formatRecordStatus(
-  status: TestRecordStatus,
-): string {
-  switch (status) {
-    case "not_started":
-      return "Not started";
-    case "in_progress":
-      return "In progress";
-    case "completed":
-      return "Completed";
-    case "blocked":
-      return "Blocked";
-  }
-}
-
-function formatItemResult(
-  result: TestItemResult,
-): string {
-  switch (result) {
-    case "pending":
-      return "Pending";
-    case "pass":
-      return "Pass";
-    case "fail":
-      return "Fail";
-    case "not_applicable":
-      return "N/A";
-  }
-}
-
-function formatIssueStatus(
-  status: IssueStatus,
-): string {
-  switch (status) {
-    case "open":
-      return "Open";
-    case "in_progress":
-      return "In progress";
-    case "resolved":
-      return "Resolved";
-    case "closed":
-      return "Closed";
-  }
-}
-
-function formatExecutionDate(
-  value: string | null,
-): string {
-  if (!value) {
-    return "-";
-  }
-
-  const parsedDate = new Date(`${value}T00:00:00`);
-  if (Number.isNaN(parsedDate.getTime())) {
-    return value;
-  }
-
-  return parsedDate.toLocaleDateString();
-}
-
-function formatDateTime(
-  value: string | null,
-): string {
-  if (!value) {
-    return "-";
-  }
-
-  const parsedDate = new Date(value);
-  if (Number.isNaN(parsedDate.getTime())) {
-    return value;
-  }
-
-  return parsedDate.toLocaleString();
-}
 
 function sortTestItems(
   items: TestItem[],
@@ -225,12 +142,12 @@ function TestRecordDetailPage({
       setCompletionActionError(null);
 
       try {
-        const [storedRecord, storedItems, storedRevisions, storedOperator] =
+        const [storedRecord, storedItems, storedRevisions, storedIdentity] =
           await Promise.all([
             getTestRecordById(testRecordId),
             listTestItems(testRecordId),
             listTestRecordRevisions(testRecordId),
-            getCurrentOperator(),
+            getReportingIdentity(),
           ]);
 
         if (cancelled) {
@@ -240,14 +157,12 @@ function TestRecordDetailPage({
         setCurrentRecord(storedRecord);
         setTestItems(sortTestItems(storedItems));
         setRevisions(storedRevisions);
-        setOperatorName(storedOperator);
+        setOperatorName(storedIdentity.operatorName);
         onRecordUpdated(storedRecord);
       } catch (error) {
         if (!cancelled) {
           setLoadError(
-            error instanceof Error
-              ? error.message
-              : "Failed to load checklist items.",
+            getErrorMessage(error, "Failed to load checklist items."),
           );
         }
       } finally {
@@ -265,19 +180,6 @@ function TestRecordDetailPage({
   }, [testRecord.id]);
 
   useEffect(() => {
-    function handleDocumentMouseDown(
-      event: MouseEvent,
-    ) {
-      const target = event.target;
-
-      if (
-        target instanceof Element &&
-        !target.closest("[data-project-action-menu]")
-      ) {
-        setOpenMenuTestItemId(null);
-      }
-    }
-
     function handleDocumentKeyDown(
       event: KeyboardEvent,
     ) {
@@ -306,19 +208,11 @@ function TestRecordDetailPage({
     }
 
     document.addEventListener(
-      "mousedown",
-      handleDocumentMouseDown,
-    );
-    document.addEventListener(
       "keydown",
       handleDocumentKeyDown,
     );
 
     return () => {
-      document.removeEventListener(
-        "mousedown",
-        handleDocumentMouseDown,
-      );
       document.removeEventListener(
         "keydown",
         handleDocumentKeyDown,
@@ -349,9 +243,9 @@ function TestRecordDetailPage({
         testItem.description,
         testItem.acceptanceCriteria,
         testItem.notes,
-        formatItemResult(testItem.result),
+        testItemResultLabels[testItem.result],
         testItem.linkedIssueStatus
-          ? formatIssueStatus(testItem.linkedIssueStatus)
+          ? issueStatusLabels[testItem.linkedIssueStatus]
           : "",
       ]
         .join(" ")
@@ -456,9 +350,7 @@ function TestRecordDetailPage({
       await refreshRecordAndItems();
     } catch (error) {
       setIssueCreationError(
-        error instanceof Error
-          ? error.message
-          : "Failed to create an issue from this test item.",
+        getErrorMessage(error, "Failed to create an issue from this test item."),
       );
     } finally {
       setCreatingIssueTestItemId(null);
@@ -503,9 +395,7 @@ function TestRecordDetailPage({
       setTestItemToDelete(null);
     } catch (error) {
       setTestItemDeleteError(
-        error instanceof Error
-          ? error.message
-          : "Failed to delete the checklist item.",
+        getErrorMessage(error, "Failed to delete the checklist item."),
       );
     } finally {
       setIsDeletingTestItem(false);
@@ -550,9 +440,7 @@ function TestRecordDetailPage({
       setIsReopenModalOpen(false);
     } catch (error) {
       setCompletionActionError(
-        error instanceof Error
-          ? error.message
-          : "Failed to reopen this record.",
+        getErrorMessage(error, "Failed to reopen this record."),
       );
       throw error;
     } finally {
@@ -577,7 +465,7 @@ function TestRecordDetailPage({
             <h3>{currentRecord.title}</h3>
 
             <p>
-              {formatRecordType(currentRecord.recordType)}
+              {testRecordTypeLabels[currentRecord.recordType]}
               {" · "}
               {currentRecord.assetTag ? (
                 <>
@@ -617,7 +505,7 @@ function TestRecordDetailPage({
               <strong
                 className={`test-record-status-text ${currentRecord.status}`}
               >
-                {formatRecordStatus(currentRecord.status)}
+                {testRecordStatusLabels[currentRecord.status]}
               </strong>
             </div>
           </div>
@@ -645,9 +533,7 @@ function TestRecordDetailPage({
             <div>
               <span>Execution date</span>
               <strong>
-                {formatExecutionDate(
-                  currentRecord.executionDate,
-                )}
+                {formatDate(currentRecord.executionDate)}
               </strong>
             </div>
             <div>
@@ -856,7 +742,7 @@ function TestRecordDetailPage({
                         <span
                           className={`test-item-result ${testItem.result}`}
                         >
-                          {formatItemResult(testItem.result)}
+                          {testItemResultLabels[testItem.result]}
                         </span>
                       </td>
 
@@ -869,9 +755,7 @@ function TestRecordDetailPage({
                               className="row-action-button test-item-issue-action"
                               type="button"
                               disabled
-                              title={`Linked issue status: ${formatIssueStatus(
-                                testItem.linkedIssueStatus,
-                              )}`}
+                              title={`Linked issue status: ${issueStatusLabels[testItem.linkedIssueStatus]}`}
                             >
                               Issue linked
                             </button>

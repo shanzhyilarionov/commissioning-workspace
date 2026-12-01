@@ -1,4 +1,5 @@
 import { getDatabase } from "../services/database";
+import { assertAssetBelongsToProject } from "./assetRepository";
 import type {
   Issue,
   IssueInput,
@@ -38,34 +39,6 @@ function mapIssueRow(row: IssueRow): Issue {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
-}
-
-async function assertAssetBelongsToProject(
-  projectId: string,
-  assetId: string | null,
-): Promise<void> {
-  if (!assetId) {
-    return;
-  }
-
-  const database = await getDatabase();
-
-  const rows = await database.select<{ id: string }[]>(
-    `
-      SELECT id
-      FROM assets
-      WHERE id = $1
-        AND project_id = $2
-      LIMIT 1
-    `,
-    [assetId, projectId],
-  );
-
-  if (rows.length === 0) {
-    throw new Error(
-      "The selected asset does not belong to this project.",
-    );
-  }
 }
 
 async function getIssueById(issueId: string): Promise<Issue> {

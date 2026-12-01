@@ -351,13 +351,6 @@ td .more-actions-button:disabled {
   margin-top: 0;
 }
 
-@media (max-width: 920px) {
-  .page-header {
-    padding-right: 22px;
-    padding-left: 22px;
-  }
-}
-
 @media (max-width: 900px) {
   .asset-form-row {
     grid-template-columns: 1fr;
@@ -365,12 +358,6 @@ td .more-actions-button:disabled {
 }
 
 @media (max-width: 760px) {
-  .page-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-  }
-
   .card-header,
   .projects-header {
     flex-direction: column;

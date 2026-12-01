@@ -1,55 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
-import { save } from "@tauri-apps/plugin-dialog";
-import type { AuditEntityType, AuditEvent } from "../types/audit";
+import { auditEntityLabels, type AuditEvent } from "../types/audit";
 import {
   formatAuditDetailValue,
   formatAuditFieldName,
   getAuditEventDetails,
 } from "./auditEventDetails";
+import { chooseSavePath, sanitizeFileName } from "./exportFiles";
+import { toTitleCaseLabel } from "./format";
 
 interface SaveAuditHistoryCsvInput {
   projectName: string;
   events: AuditEvent[];
-}
-
-function formatAction(action: string): string {
-  return action
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
-
-function formatEntity(type: AuditEntityType): string {
-  switch (type) {
-    case "project":
-      return "Project";
-    case "system":
-      return "System";
-    case "subsystem":
-      return "Subsystem";
-    case "asset":
-      return "Asset";
-    case "issue":
-      return "Issue";
-    case "test_record":
-      return "Test record";
-    case "test_item":
-      return "Test item";
-    case "document":
-      return "Document";
-    case "turnover_package":
-      return "Turnover package";
-  }
-}
-
-function sanitizeFileName(value: string): string {
-  const normalized = value
-    .trim()
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
-    .replace(/\s+/g, " ")
-    .replace(/[. ]+$/g, "");
-
-  return (normalized || "commissioning-project").slice(0, 120);
 }
 
 function protectSpreadsheetFormula(value: string): string {
@@ -107,8 +68,8 @@ export function createAuditHistoryCsv(
     projectName,
     event.createdAt,
     event.actor || "Unknown operator",
-    formatAction(event.action),
-    formatEntity(event.entityType),
+    toTitleCaseLabel(event.action),
+    auditEntityLabels[event.entityType],
     event.entityLabel || "Untitled record",
     event.reason,
     formatChanges(event),
@@ -131,25 +92,17 @@ export async function saveAuditHistoryCsv({
     throw new Error("There are no audit records to export.");
   }
 
-  const defaultFileName = `${sanitizeFileName(projectName)} - Audit history.csv`;
-  const path = await save({
+  const outputPath = await chooseSavePath({
     title: "Export audit history",
-    defaultPath: defaultFileName,
-    filters: [
-      {
-        name: "CSV document",
-        extensions: ["csv"],
-      },
-    ],
+    defaultFileName: `${sanitizeFileName(projectName, "commissioning-project")} - Audit history.csv`,
+    filterName: "CSV document",
+    extension: "csv",
   });
 
-  if (!path) {
+  if (!outputPath) {
     return null;
   }
 
-  const outputPath = path.toLowerCase().endsWith(".csv")
-    ? path
-    : `${path}.csv`;
   const bytes = Array.from(
     new TextEncoder().encode(createAuditHistoryCsv(projectName, events)),
   );

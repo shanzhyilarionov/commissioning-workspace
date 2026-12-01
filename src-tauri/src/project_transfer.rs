@@ -1,22 +1,30 @@
+//! Project packages (`.cwp`): exporting selected projects with their
+//! documents and importing them into another workspace under new IDs.
+
+use crate::archive::{self, ArchiveReader, ArchiveSource, ManifestFile};
+use crate::database::{
+    create_consistent_database_copy, open_read_only_database, schema_version, validate_database,
+};
+use crate::migrations::CURRENT_SCHEMA_VERSION;
+use crate::storage::{
+    database_path, ensure_outside_project_storage, has_extension, managed_document_directory,
+    project_storage_root, validate_storage_id,
+};
 use chrono::Utc;
-use rusqlite::{params_from_iter, types::Value as SqlValue, Connection, OpenFlags, Transaction};
+use rusqlite::{params_from_iter, types::Value as SqlValue, Connection, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
-use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
-use std::fs::{self, File};
-use std::io::{self, BufReader, BufWriter, Read, Seek, Write};
-use std::path::{Component, Path, PathBuf};
+use std::fs;
+use std::path::{Path, PathBuf};
 use tempfile::TempDir;
-use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
+const NOUN: &str = "project package";
+const PACKAGE_FORMAT: &str = "commissioning-workspace-project-package";
+const PACKAGE_EXTENSION: &str = "cwp";
 const PACKAGE_FORMAT_VERSION: u32 = 1;
-const MANIFEST_ENTRY: &str = "manifest.json";
 const DATABASE_ENTRY: &str = "data/projects.db";
 const DOCUMENTS_PREFIX: &str = "data/documents";
-const MAX_MANIFEST_SIZE: u64 = 2 * 1024 * 1024;
-const MAX_ENTRY_COUNT: usize = 100_000;
-const MAX_UNCOMPRESSED_SIZE: u64 = 20 * 1024 * 1024 * 1024;
 
 const PROJECT_COLUMNS: &[&str] = &[
     "id",
@@ -194,15 +202,7 @@ struct ProjectPackageManifest {
     schema_version: u32,
     database_path: String,
     projects: Vec<ProjectPackageProject>,
-    files: Vec<ProjectPackageManifestFile>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ProjectPackageManifestFile {
-    path: String,
-    size: u64,
-    sha256: String,
+    files: Vec<ManifestFile>,
 }
 
 #[derive(Debug, Serialize)]
@@ -253,62 +253,6 @@ struct ValidatedProjectPackage {
     total_bytes: u64,
 }
 
-fn open_read_only_database(path: &Path) -> Result<Connection, String> {
-    Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .map_err(|error| format!("Failed to open the project package database: {error}"))
-}
-
-fn read_schema_version(connection: &Connection) -> Result<u32, String> {
-    let version: i64 = connection
-        .query_row(
-            "SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations WHERE success = 1",
-            [],
-            |row| row.get(0),
-        )
-        .map_err(|error| format!("Failed to read the package schema version: {error}"))?;
-    u32::try_from(version).map_err(|_| "The package schema version is invalid.".to_string())
-}
-
-fn sha256_file(path: &Path) -> Result<String, String> {
-    let file =
-        File::open(path).map_err(|error| format!("Failed to read {}: {error}", path.display()))?;
-    let mut reader = BufReader::new(file);
-    let mut hasher = Sha256::new();
-    let mut buffer = [0_u8; 64 * 1024];
-
-    loop {
-        let bytes_read = reader
-            .read(&mut buffer)
-            .map_err(|error| format!("Failed to read {}: {error}", path.display()))?;
-        if bytes_read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..bytes_read]);
-    }
-
-    Ok(format!("{:x}", hasher.finalize()))
-}
-
-fn validate_archive_entry_name(name: &str) -> Result<(), String> {
-    if name.is_empty() || name.starts_with('/') || name.starts_with('\\') || name.contains('\\') {
-        return Err(format!(
-            "The project package contains an unsafe path: {name}"
-        ));
-    }
-    if Path::new(name)
-        .components()
-        .any(|component| !matches!(component, Component::Normal(_)))
-    {
-        return Err(format!(
-            "The project package contains an unsafe path: {name}"
-        ));
-    }
-    Ok(())
-}
-
 fn document_archive_path(document_id: &str) -> String {
     format!("{DOCUMENTS_PREFIX}/{document_id}")
 }
@@ -319,28 +263,11 @@ fn valid_document_archive_path(path: &str) -> bool {
     };
     !document_id.is_empty()
         && !document_id.contains('/')
-        && super::validate_storage_id(document_id, "document ID").is_ok()
-}
-
-fn read_manifest<R: Read + Seek>(
-    archive: &mut ZipArchive<R>,
-) -> Result<ProjectPackageManifest, String> {
-    let mut entry = archive.by_name(MANIFEST_ENTRY).map_err(|_| {
-        "The selected file is not a valid Commissioning Workspace project package.".to_string()
-    })?;
-    if entry.size() > MAX_MANIFEST_SIZE {
-        return Err("The project package manifest is unexpectedly large.".to_string());
-    }
-    let mut bytes = Vec::with_capacity(entry.size() as usize);
-    entry
-        .read_to_end(&mut bytes)
-        .map_err(|error| format!("Failed to read the project package manifest: {error}"))?;
-    serde_json::from_slice(&bytes)
-        .map_err(|error| format!("The project package manifest is invalid: {error}"))
+        && validate_storage_id(document_id, "document ID").is_ok()
 }
 
 fn validate_manifest(manifest: &ProjectPackageManifest) -> Result<(), String> {
-    if manifest.format != "commissioning-workspace-project-package" {
+    if manifest.format != PACKAGE_FORMAT {
         return Err(
             "The selected file is not a Commissioning Workspace project package.".to_string(),
         );
@@ -360,160 +287,49 @@ fn validate_manifest(manifest: &ProjectPackageManifest) -> Result<(), String> {
 
     let mut project_ids = HashSet::new();
     for project in &manifest.projects {
-        super::validate_storage_id(&project.original_id, "project ID")?;
+        validate_storage_id(&project.original_id, "project ID")?;
         if project.name.trim().is_empty() || !project_ids.insert(project.original_id.as_str()) {
             return Err("The project package contains invalid project metadata.".to_string());
         }
     }
 
-    let mut paths = HashSet::new();
-    let mut has_database = false;
-    for file in &manifest.files {
-        validate_archive_entry_name(&file.path)?;
-        if file.path == DATABASE_ENTRY {
-            has_database = true;
-        } else if !valid_document_archive_path(&file.path) {
-            return Err(format!(
-                "The project package contains an unsupported file: {}",
-                file.path
-            ));
-        }
-        if !paths.insert(file.path.as_str()) {
-            return Err(format!(
-                "The project package manifest contains a duplicate path: {}",
-                file.path
-            ));
-        }
-        if file.sha256.len() != 64
-            || !file
-                .sha256
-                .chars()
-                .all(|character| character.is_ascii_hexdigit())
-        {
-            return Err(format!("The checksum for {} is invalid.", file.path));
-        }
-    }
-    if !has_database {
+    if !manifest
+        .files
+        .iter()
+        .any(|file| file.path == DATABASE_ENTRY)
+    {
         return Err("The project package does not contain its project database.".to_string());
     }
-    Ok(())
-}
-
-fn validate_archive(path: &Path) -> Result<ValidatedProjectPackage, String> {
-    let file = File::open(path)
-        .map_err(|error| format!("Failed to open the selected project package: {error}"))?;
-    let mut archive = ZipArchive::new(BufReader::new(file))
-        .map_err(|error| format!("The selected project package cannot be read: {error}"))?;
-    if archive.len() > MAX_ENTRY_COUNT {
-        return Err("The project package contains too many files.".to_string());
-    }
-
-    let manifest = read_manifest(&mut archive)?;
-    validate_manifest(&manifest)?;
-    if archive.len() != manifest.files.len() + 1 {
-        return Err("The project package contents do not match its manifest.".to_string());
-    }
-
-    let mut actual_paths = HashSet::new();
-    for index in 0..archive.len() {
-        let entry = archive
-            .by_index(index)
-            .map_err(|error| format!("Failed to inspect the project package: {error}"))?;
-        validate_archive_entry_name(entry.name())?;
-        if !actual_paths.insert(entry.name().to_string()) {
-            return Err("The project package contains duplicate file entries.".to_string());
-        }
-    }
-
-    let total_bytes = manifest.files.iter().try_fold(0_u64, |total, file| {
-        total
-            .checked_add(file.size)
-            .ok_or_else(|| "The project package size is invalid.".to_string())
-    })?;
-    if total_bytes > MAX_UNCOMPRESSED_SIZE {
-        return Err("The project package is larger than the supported import limit.".to_string());
-    }
-
-    for expected in &manifest.files {
-        let mut entry = archive
-            .by_name(&expected.path)
-            .map_err(|_| format!("The project package is missing {}.", expected.path))?;
-        if entry.size() != expected.size {
-            return Err(format!(
-                "The project package entry {} has an invalid size.",
-                expected.path
-            ));
-        }
-        let mut hasher = Sha256::new();
-        let copied = io::copy(
-            &mut entry.by_ref().take(expected.size.saturating_add(1)),
-            &mut HashWriter(&mut hasher),
-        )
-        .map_err(|error| format!("Failed to validate {}: {error}", expected.path))?;
-        if copied != expected.size {
-            return Err(format!(
-                "The project package entry {} exceeds its declared size.",
-                expected.path
-            ));
-        }
-        if format!("{:x}", hasher.finalize()) != expected.sha256.to_ascii_lowercase() {
-            return Err(format!(
-                "The project package entry {} failed checksum validation.",
-                expected.path
-            ));
-        }
-    }
-
-    Ok(ValidatedProjectPackage {
-        file_count: manifest.files.len(),
-        total_bytes,
-        manifest,
+    archive::validate_manifest_files(&manifest.files, NOUN, |path| {
+        path == DATABASE_ENTRY || valid_document_archive_path(path)
     })
 }
 
-struct HashWriter<'a>(&'a mut Sha256);
+/// Opens a package and verifies its manifest and every file checksum.
+fn open_validated_package(path: &Path) -> Result<(ArchiveReader, ValidatedProjectPackage), String> {
+    let mut reader = archive::open_archive(path, NOUN)?;
+    let manifest: ProjectPackageManifest = archive::read_manifest(&mut reader, NOUN)?;
+    validate_manifest(&manifest)?;
+    let total_bytes = archive::verify_contents(&mut reader, &manifest.files, NOUN)?;
 
-impl Write for HashWriter<'_> {
-    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        self.0.update(buffer);
-        Ok(buffer.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
+    Ok((
+        reader,
+        ValidatedProjectPackage {
+            file_count: manifest.files.len(),
+            total_bytes,
+            manifest,
+        },
+    ))
 }
 
 fn extract_and_validate_package(
     package_path: &Path,
     destination: &Path,
 ) -> Result<ValidatedProjectPackage, String> {
-    let validated = validate_archive(package_path)?;
-    let file = File::open(package_path)
-        .map_err(|error| format!("Failed to reopen the project package: {error}"))?;
-    let mut archive = ZipArchive::new(BufReader::new(file))
-        .map_err(|error| format!("The selected project package cannot be read: {error}"))?;
-
-    for expected in &validated.manifest.files {
-        let mut entry = archive
-            .by_name(&expected.path)
-            .map_err(|_| format!("The project package is missing {}.", expected.path))?;
-        let output_path = destination.join(&expected.path);
-        let parent = output_path
-            .parent()
-            .ok_or_else(|| "The project package contains an invalid path.".to_string())?;
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("Failed to prepare project package storage: {error}"))?;
-        let mut output = BufWriter::new(
-            File::create(&output_path)
-                .map_err(|error| format!("Failed to extract {}: {error}", expected.path))?,
-        );
-        io::copy(&mut entry, &mut output)
-            .map_err(|error| format!("Failed to extract {}: {error}", expected.path))?;
-        output
-            .flush()
-            .map_err(|error| format!("Failed to finalize {}: {error}", expected.path))?;
-    }
+    let (mut reader, validated) = open_validated_package(package_path)?;
+    archive::extract_files(&mut reader, &validated.manifest.files, NOUN, |entry| {
+        Ok(destination.join(entry))
+    })?;
 
     validate_package_database(&destination.join(DATABASE_ENTRY), &validated.manifest)?;
     Ok(validated)
@@ -523,10 +339,9 @@ fn validate_package_database(
     database_path: &Path,
     manifest: &ProjectPackageManifest,
 ) -> Result<(), String> {
-    super::backup::validate_database(database_path)?;
+    validate_database(database_path)?;
     let connection = open_read_only_database(database_path)?;
-    let schema_version = read_schema_version(&connection)?;
-    if schema_version != manifest.schema_version {
+    if schema_version(&connection)? != manifest.schema_version {
         return Err("The project package schema does not match its manifest.".to_string());
     }
 
@@ -858,12 +673,7 @@ fn import_package_data(
         "test-record-revision",
         "test record revision ID",
     )?;
-    let audit_map = build_id_map(
-        &transaction,
-        &audit_rows,
-        "audit-event",
-        "audit event ID",
-    )?;
+    let audit_map = build_id_map(&transaction, &audit_rows, "audit-event", "audit event ID")?;
     let all_ids = merge_id_maps(&[
         &project_map,
         &system_map,
@@ -994,11 +804,9 @@ fn import_package_data(
             .get(&old_project_id)
             .ok_or_else(|| "The project package contains an invalid project ID.".to_string())?;
         let packaged_file = extracted_root.join(document_archive_path(&old_document_id));
-        let prepared_file = prepared_projects_root
-            .join(new_project_id)
-            .join("documents")
-            .join(new_document_id)
-            .join(&original_file_name);
+        let prepared_file =
+            managed_document_directory(&prepared_projects_root, new_project_id, new_document_id)
+                .join(&original_file_name);
         let prepared_parent = prepared_file
             .parent()
             .ok_or_else(|| "Failed to prepare imported document storage.".to_string())?;
@@ -1010,10 +818,7 @@ fn import_package_data(
         row[1] = SqlValue::Text(new_project_id.clone());
         set_optional_mapping(row, 2, &asset_map, "document asset ID")?;
         row[9] = SqlValue::Text(
-            projects_root
-                .join(new_project_id)
-                .join("documents")
-                .join(new_document_id)
+            managed_document_directory(projects_root, new_project_id, new_document_id)
                 .join(original_file_name)
                 .to_string_lossy()
                 .into_owned(),
@@ -1278,7 +1083,7 @@ fn collect_export_files(
     let canonical_root = fs::canonicalize(projects_root)
         .map_err(|error| format!("Failed to resolve managed document storage: {error}"))?;
     for (document_id, stored_path) in documents {
-        super::validate_storage_id(&document_id, "document ID")?;
+        validate_storage_id(&document_id, "document ID")?;
         let canonical_file = fs::canonicalize(&stored_path).map_err(|error| {
             format!("Failed to resolve the managed document {document_id}: {error}")
         })?;
@@ -1294,90 +1099,20 @@ fn collect_export_files(
 }
 
 fn build_manifest(
-    files: &[(String, PathBuf)],
+    sources: &[ArchiveSource],
     projects: Vec<ProjectPackageProject>,
     schema_version: u32,
 ) -> Result<ProjectPackageManifest, String> {
-    let mut manifest_files = Vec::with_capacity(files.len());
-    for (archive_path, source_path) in files {
-        let metadata = fs::metadata(source_path)
-            .map_err(|error| format!("Failed to inspect {}: {error}", source_path.display()))?;
-        manifest_files.push(ProjectPackageManifestFile {
-            path: archive_path.clone(),
-            size: metadata.len(),
-            sha256: sha256_file(source_path)?,
-        });
-    }
     Ok(ProjectPackageManifest {
-        format: "commissioning-workspace-project-package".to_string(),
+        format: PACKAGE_FORMAT.to_string(),
         format_version: PACKAGE_FORMAT_VERSION,
         application_version: env!("CARGO_PKG_VERSION").to_string(),
         created_at: Utc::now().to_rfc3339(),
         schema_version,
         database_path: DATABASE_ENTRY.to_string(),
         projects,
-        files: manifest_files,
+        files: archive::describe_files(sources)?,
     })
-}
-
-fn write_project_package(
-    output_path: &Path,
-    manifest: &ProjectPackageManifest,
-    files: &[(String, PathBuf)],
-) -> Result<(), String> {
-    let parent = output_path
-        .parent()
-        .ok_or_else(|| "The project package destination is invalid.".to_string())?;
-    fs::create_dir_all(parent)
-        .map_err(|error| format!("Failed to create the project package destination: {error}"))?;
-    let temporary = tempfile::Builder::new()
-        .prefix("commissioning-workspace-projects-")
-        .suffix(".tmp")
-        .tempfile_in(parent)
-        .map_err(|error| format!("Failed to create a temporary project package: {error}"))?;
-    let file = temporary
-        .as_file()
-        .try_clone()
-        .map_err(|error| format!("Failed to prepare the project package: {error}"))?;
-    let mut archive = ZipWriter::new(BufWriter::new(file));
-    let options = SimpleFileOptions::default()
-        .compression_method(CompressionMethod::Deflated)
-        .unix_permissions(0o600);
-    archive
-        .start_file(MANIFEST_ENTRY, options)
-        .map_err(|error| format!("Failed to write the project package manifest: {error}"))?;
-    serde_json::to_writer_pretty(&mut archive, manifest)
-        .map_err(|error| format!("Failed to serialize the project package manifest: {error}"))?;
-    for (archive_path, source_path) in files {
-        archive
-            .start_file(archive_path, options)
-            .map_err(|error| format!("Failed to add {archive_path}: {error}"))?;
-        let mut source = BufReader::new(
-            File::open(source_path)
-                .map_err(|error| format!("Failed to read {}: {error}", source_path.display()))?,
-        );
-        io::copy(&mut source, &mut archive)
-            .map_err(|error| format!("Failed to package {archive_path}: {error}"))?;
-    }
-    let mut output = archive
-        .finish()
-        .map_err(|error| format!("Failed to finalize the project package: {error}"))?;
-    output
-        .flush()
-        .map_err(|error| format!("Failed to flush the project package: {error}"))?;
-    output
-        .get_ref()
-        .sync_all()
-        .map_err(|error| format!("Failed to persist the project package: {error}"))?;
-    drop(output);
-    if output_path.exists() {
-        fs::remove_file(output_path)
-            .map_err(|error| format!("Failed to replace the existing project package: {error}"))?;
-    }
-    temporary
-        .persist(output_path)
-        .map_err(|error| format!("Failed to publish the project package: {}", error.error))?;
-    Ok(())
 }
 
 fn create_project_package_at(
@@ -1389,21 +1124,19 @@ fn create_project_package_at(
     let temporary_directory = TempDir::new()
         .map_err(|error| format!("Failed to create project export storage: {error}"))?;
     let database_copy = temporary_directory.path().join("projects.db");
-    let schema_version =
-        super::backup::create_consistent_database_copy(source_database, &database_copy)?;
-    if schema_version != super::backup::CURRENT_SCHEMA_VERSION {
+    let schema_version = create_consistent_database_copy(source_database, &database_copy)?;
+    if schema_version != CURRENT_SCHEMA_VERSION {
         return Err(format!(
-            "Project export requires schema version {}, but the workspace uses version {schema_version}.",
-            super::backup::CURRENT_SCHEMA_VERSION
+            "Project export requires schema version {CURRENT_SCHEMA_VERSION}, but the workspace uses version {schema_version}."
         ));
     }
     let projects = selected_projects_and_prune(&database_copy, project_ids)?;
-    super::backup::validate_database(&database_copy)?;
-    let files = collect_export_files(&database_copy, projects_root)?;
-    let manifest = build_manifest(&files, projects, schema_version)?;
+    validate_database(&database_copy)?;
+    let sources = collect_export_files(&database_copy, projects_root)?;
+    let manifest = build_manifest(&sources, projects, schema_version)?;
     let file_count = manifest.files.len();
     let total_bytes = manifest.files.iter().map(|file| file.size).sum();
-    write_project_package(output_path, &manifest, &files)?;
+    archive::write_archive(output_path, &manifest, &sources, NOUN)?;
     Ok(ProjectPackageSummary {
         path: output_path.to_string_lossy().into_owned(),
         created_at: manifest.created_at,
@@ -1891,13 +1624,13 @@ mod tests {
         assert_eq!(total_projects, 3);
         drop(destination);
 
-        super::super::project_deletion::delete_project_at(
+        crate::project_deletion::delete_project_at(
             &destination_database,
             &destination_projects,
             &imported[0].id,
         )
         .unwrap();
-        super::super::project_deletion::delete_project_at(
+        crate::project_deletion::delete_project_at(
             &destination_database,
             &destination_projects,
             "existing-project",
@@ -1914,7 +1647,7 @@ mod tests {
         let missing_project_storage = destination_projects.join("missing-project");
         fs::create_dir_all(&missing_project_storage).unwrap();
         fs::write(missing_project_storage.join("preserved.txt"), b"preserve").unwrap();
-        let missing_result = super::super::project_deletion::delete_project_at(
+        let missing_result = crate::project_deletion::delete_project_at(
             &destination_database,
             &destination_projects,
             "missing-project",
@@ -1945,40 +1678,25 @@ pub fn create_project_package(
     }
     let mut unique_ids = HashSet::new();
     for project_id in &project_ids {
-        super::validate_storage_id(project_id, "project ID")?;
+        validate_storage_id(project_id, "project ID")?;
         if !unique_ids.insert(project_id.as_str()) {
             return Err("The project selection contains a duplicate project.".to_string());
         }
     }
     let path = PathBuf::from(output_path);
-    if !path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("cwp"))
-    {
+    if !has_extension(&path, PACKAGE_EXTENSION) {
         return Err("Project packages must use the .cwp extension.".to_string());
     }
-    let projects_root = super::backup::project_storage_root(&app)?;
-    if projects_root.exists() {
-        let canonical_projects = fs::canonicalize(&projects_root)
-            .map_err(|error| format!("Failed to resolve managed document storage: {error}"))?;
-        let parent = path
-            .parent()
-            .ok_or_else(|| "The project package destination is invalid.".to_string())?;
-        let canonical_parent = fs::canonicalize(parent)
-            .map_err(|error| format!("Failed to resolve the package destination: {error}"))?;
-        if canonical_parent.starts_with(canonical_projects) {
-            return Err(
-                "Project packages cannot be saved inside managed document storage.".to_string(),
-            );
-        }
-    }
-    create_project_package_at(
-        &super::backup::database_path(&app)?,
+    let projects_root = project_storage_root(&app)?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| "The project package destination is invalid.".to_string())?;
+    ensure_outside_project_storage(
         &projects_root,
-        &path,
-        &project_ids,
-    )
+        parent,
+        "Project packages cannot be saved inside managed document storage.",
+    )?;
+    create_project_package_at(&database_path(&app)?, &projects_root, &path, &project_ids)
 }
 
 #[tauri::command]
@@ -1995,7 +1713,7 @@ pub fn inspect_project_package(path: String) -> Result<ProjectPackageInspection,
         projects: validated.manifest.projects,
         file_count: validated.file_count,
         total_bytes: validated.total_bytes,
-        compatible: validated.manifest.schema_version == super::backup::CURRENT_SCHEMA_VERSION,
+        compatible: validated.manifest.schema_version == CURRENT_SCHEMA_VERSION,
     })
 }
 
@@ -2004,7 +1722,7 @@ pub fn import_project_package(
     app: tauri::AppHandle,
     path: String,
 ) -> Result<ProjectPackageImportSummary, String> {
-    let database = super::backup::database_path(&app)?;
+    let database = database_path(&app)?;
     let data_directory = database
         .parent()
         .ok_or_else(|| "Failed to resolve application storage.".to_string())?;
@@ -2013,16 +1731,15 @@ pub fn import_project_package(
     let temporary = TempDir::new_in(data_directory)
         .map_err(|error| format!("Failed to create project import storage: {error}"))?;
     let validated = extract_and_validate_package(Path::new(&path), temporary.path())?;
-    if validated.manifest.schema_version != super::backup::CURRENT_SCHEMA_VERSION {
+    if validated.manifest.schema_version != CURRENT_SCHEMA_VERSION {
         return Err(format!(
-            "This project package uses schema version {}, but this application requires version {}.",
-            validated.manifest.schema_version,
-            super::backup::CURRENT_SCHEMA_VERSION
+            "This project package uses schema version {}, but this application requires version {CURRENT_SCHEMA_VERSION}.",
+            validated.manifest.schema_version
         ));
     }
     let projects = import_package_data(
         &database,
-        &super::backup::project_storage_root(&app)?,
+        &project_storage_root(&app)?,
         temporary.path(),
         &validated,
     )?;

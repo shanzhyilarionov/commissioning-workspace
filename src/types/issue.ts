@@ -10,6 +10,20 @@ export type IssueStatus =
   | "resolved"
   | "closed";
 
+export const issuePriorityLabels: Record<IssuePriority, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  critical: "Critical",
+};
+
+export const issueStatusLabels: Record<IssueStatus, string> = {
+  open: "Open",
+  in_progress: "In progress",
+  resolved: "Resolved",
+  closed: "Closed",
+};
+
 export interface Issue {
   id: string;
   projectId: string;

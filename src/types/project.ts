@@ -1,5 +1,11 @@
 export type ProjectStatus = "active" | "completed" | "archived";
 
+export const projectStatusLabels: Record<ProjectStatus, string> = {
+  active: "Active",
+  completed: "Completed",
+  archived: "Archived",
+};
+
 export interface Project {
   id: string;
   name: string;

@@ -6,10 +6,11 @@ import AttentionFocusManager, {
 import CreateProjectModal from "./components/CreateProjectModal";
 import DeleteConfirmationModal from "./components/DeleteConfirmationModal";
 import EditProjectModal from "./components/EditProjectModal";
+import PagePlaceholder from "./components/PagePlaceholder";
 import SidebarToggle from "./components/SidebarToggle";
 import AssetsPage from "./pages/AssetsPage";
 import ChecklistsTestsPage from "./pages/ChecklistsTestsPage";
-import ProjectOverviewPage from "./pages/DashboardPage";
+import ProjectOverviewPage from "./pages/ProjectOverviewPage";
 import IssuesPage from "./pages/IssuesPage";
 import DocumentsPage from "./pages/DocumentsPage";
 import HomePage from "./pages/HomePage";
@@ -77,6 +78,7 @@ import commissioningWorkspaceLogo from "./assets/commissioning-workspace-logo-bl
 import commissioningWorkspaceDarkLogo from "./assets/commissioning-workspace-logo-white.png";
 import firstProjectLogo from "./assets/logo-black.png";
 import firstProjectDarkLogo from "./assets/logo-white.png";
+import { getErrorMessage } from "./services/errors";
 
 const globalPages = ["Home", "Projects"] as const;
 const projectPages = continueWorkingPages;
@@ -135,13 +137,6 @@ function App() {
   >(null);
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
   const [isDeletingProject, setIsDeletingProject] = useState(false);
-
-  useEffect(() => watchSystemTheme(theme), [theme]);
-
-  // Runs after watchSystemTheme so that returning to the system theme is observed.
-  useEffect(() => {
-    void syncWindowTheme(theme);
-  }, [theme]);
   const [projectDeleteError, setProjectDeleteError] = useState<string | null>(
     null,
   );
@@ -150,6 +145,14 @@ function App() {
   const [attentionNavigation, setAttentionNavigation] =
     useState<AttentionNavigationRequest | null>(null);
   const attentionRequestSequence = useRef(0);
+  const [navigationRequestId, setNavigationRequestId] = useState(0);
+
+  useEffect(() => watchSystemTheme(theme), [theme]);
+
+  // Runs after watchSystemTheme so that returning to the system theme is observed.
+  useEffect(() => {
+    void syncWindowTheme(theme);
+  }, [theme]);
 
   useEffect(() => {
     function checkForAutomaticBackup() {
@@ -186,7 +189,7 @@ function App() {
       } catch (error) {
         if (!cancelled) {
           setProjectLoadError(
-            error instanceof Error ? error.message : "Failed to load projects.",
+            getErrorMessage(error, "Failed to load projects."),
           );
         }
       } finally {
@@ -301,6 +304,7 @@ function App() {
   }, [activePage, hasProjects, isLoadingProjects, projectLoadError]);
 
   function handleNavigation(page: Page) {
+    setNavigationRequestId((current) => current + 1);
     setAttentionNavigation(null);
     setSelectedSystemId(null);
     setAssetStructureNavigation(null);
@@ -530,11 +534,12 @@ function App() {
       );
     } catch (error) {
       setProjectStatusActionError(
-        error instanceof Error
-          ? error.message
-          : action === "archive"
+        getErrorMessage(
+          error,
+          action === "archive"
             ? "Failed to archive the project."
             : "Failed to restore the project.",
+        ),
       );
     } finally {
       setChangingProjectStatusId(null);
@@ -594,9 +599,7 @@ function App() {
       setProjectToDelete(null);
     } catch (error) {
       setProjectDeleteError(
-        error instanceof Error
-          ? error.message
-          : String(error || "Failed to delete the project."),
+        getErrorMessage(error, "Failed to delete the project."),
       );
     } finally {
       setIsDeletingProject(false);
@@ -650,21 +653,109 @@ function App() {
     setTheme(nextTheme);
   }
 
-  function renderNoProjectSelected(message: string) {
-    return (
-      <section className="content-card placeholder">
-        <h3>No project selected</h3>
-        <p>{message}</p>
-      </section>
-    );
-  }
-
   function handleWindowDrag(event: React.MouseEvent<HTMLDivElement>) {
     if (event.button !== 0) {
       return;
     }
 
     void getCurrentWindow().startDragging();
+  }
+
+  function renderProjectPage(page: ProjectPage, project: Project) {
+    switch (page) {
+      case "Overview":
+        return (
+          <ProjectOverviewPage
+            currentProject={project}
+            onNavigate={handleOverviewNavigation}
+            onOpenDeliverables={(kind) => handleOpenDeliverables(kind, project)}
+            onOpenMetric={(kind) => handleOpenProjectMetric(kind, project)}
+            onOpenFilteredList={handleOpenFilteredList}
+            onEditProject={() => setEditingProject(project)}
+          />
+        );
+
+      case "Systems":
+        return (
+          <SystemManagementPage
+            key={project.id}
+            currentProject={project}
+            selectedSystemId={selectedSystemId}
+            onSelectSystem={setSelectedSystemId}
+            onViewAssets={handleViewStructureAssets}
+            onNavigate={handleOverviewNavigation}
+          />
+        );
+
+      case "Assets":
+        return (
+          <AssetsPage
+            key={project.id}
+            currentProject={project}
+            attentionItem={
+              attentionNavigation?.page === "Assets"
+                ? attentionNavigation.item
+                : null
+            }
+            structureNavigation={assetStructureNavigation}
+            filterPreset={
+              listFilterPreset?.page === "Assets" ? listFilterPreset : null
+            }
+            onOpenSystem={handleOpenSystem}
+          />
+        );
+
+      case "Checklists & Tests":
+        return (
+          <ChecklistsTestsPage
+            currentProject={project}
+            filterPreset={
+              listFilterPreset?.page === "Checklists & Tests"
+                ? listFilterPreset
+                : null
+            }
+            navigationRequestId={navigationRequestId}
+          />
+        );
+
+      case "Issues":
+        return (
+          <IssuesPage
+            currentProject={project}
+            filterPreset={
+              listFilterPreset?.page === "Issues" ? listFilterPreset : null
+            }
+          />
+        );
+
+      case "Documents":
+        return <DocumentsPage key={project.id} currentProject={project} />;
+
+      case "Record reports":
+        return (
+          <ReportsPage
+            key="record-reports"
+            currentProject={project}
+            reportingIdentity={reportingIdentity}
+            view="records"
+          />
+        );
+
+      case "Turnover packages":
+        return (
+          <ReportsPage
+            key="turnover-packages"
+            currentProject={project}
+            reportingIdentity={reportingIdentity}
+            view="turnover"
+            navigationItem={
+              attentionNavigation?.page === "Turnover packages"
+                ? attentionNavigation.item
+                : null
+            }
+          />
+        );
+    }
   }
 
   function renderPage() {
@@ -683,19 +774,15 @@ function App() {
     }
 
     if (isLoadingProjects) {
-      return (
-        <section className="content-card placeholder">
-          <h3>Loading projects</h3>
-        </section>
-      );
+      return <PagePlaceholder title="Loading projects" />;
     }
 
     if (projectLoadError) {
       return (
-        <section className="content-card placeholder">
-          <h3>Unable to load projects</h3>
-          <p>{projectLoadError}</p>
-        </section>
+        <PagePlaceholder
+          title="Unable to load projects"
+          message={projectLoadError}
+        />
       );
     }
 
@@ -731,6 +818,17 @@ function App() {
             Create project
           </button>
         </section>
+      );
+    }
+
+    if (isProjectPage(activePage)) {
+      return currentProject ? (
+        renderProjectPage(activePage, currentProject)
+      ) : (
+        <PagePlaceholder
+          title="No project selected"
+          message="Open or create a project before accessing this project module."
+        />
       );
     }
 
@@ -795,172 +893,6 @@ function App() {
             }}
             onDeleteProject={handleRequestDeleteProject}
           />
-        );
-
-      case "Overview":
-        if (!currentProject) {
-          return renderNoProjectSelected(
-            "Open or create a project before viewing its commissioning overview.",
-          );
-        }
-
-        return (
-          <ProjectOverviewPage
-            currentProject={currentProject}
-            onNavigate={handleOverviewNavigation}
-            onOpenDeliverables={(kind) =>
-              handleOpenDeliverables(kind, currentProject)
-            }
-            onOpenMetric={(kind) =>
-              handleOpenProjectMetric(kind, currentProject)
-            }
-            onOpenFilteredList={handleOpenFilteredList}
-            onEditProject={() => setEditingProject(currentProject)}
-          />
-        );
-
-      case "Systems":
-        if (!currentProject) {
-          return renderNoProjectSelected(
-            "Open or create a project before managing systems.",
-          );
-        }
-
-        return (
-          <SystemManagementPage
-            key={currentProject.id}
-            currentProject={currentProject}
-            selectedSystemId={selectedSystemId}
-            onSelectSystem={setSelectedSystemId}
-            onViewAssets={handleViewStructureAssets}
-            onNavigate={handleOverviewNavigation}
-          />
-        );
-
-      case "Assets":
-        if (!currentProject) {
-          return renderNoProjectSelected(
-            "Open or create a project before managing assets.",
-          );
-        }
-
-        return (
-          <AssetsPage
-            key={currentProject.id}
-            currentProject={currentProject}
-            attentionItem={
-              attentionNavigation?.page === "Assets"
-                ? attentionNavigation.item
-                : null
-            }
-            structureNavigation={assetStructureNavigation}
-            filterPreset={
-              listFilterPreset?.page === "Assets" ? listFilterPreset : null
-            }
-            onOpenSystem={handleOpenSystem}
-          />
-        );
-
-      case "Checklists & Tests":
-        if (!currentProject) {
-          return renderNoProjectSelected(
-            "Open or create a project before managing checklists and tests.",
-          );
-        }
-
-        return (
-          <ChecklistsTestsPage
-            currentProject={currentProject}
-            filterPreset={
-              listFilterPreset?.page === "Checklists & Tests"
-                ? listFilterPreset
-                : null
-            }
-          />
-        );
-
-      case "Issues":
-        if (!currentProject) {
-          return renderNoProjectSelected(
-            "Open or create a project before managing issues.",
-          );
-        }
-
-        return (
-          <IssuesPage
-            currentProject={currentProject}
-            filterPreset={
-              listFilterPreset?.page === "Issues" ? listFilterPreset : null
-            }
-          />
-        );
-
-      case "Documents":
-        if (!currentProject) {
-          return renderNoProjectSelected(
-            "Open or create a project before managing documents.",
-          );
-        }
-
-        return (
-          <DocumentsPage
-            key={currentProject.id}
-            currentProject={currentProject}
-          />
-        );
-      case "Record reports":
-        if (!currentProject) {
-          return renderNoProjectSelected(
-            "Open or create a project before generating reports.",
-          );
-        }
-
-        return (
-          <ReportsPage
-            key="record-reports"
-            currentProject={currentProject}
-            reportingIdentity={reportingIdentity}
-            view="records"
-          />
-        );
-
-      case "Turnover packages":
-        if (!currentProject) {
-          return renderNoProjectSelected(
-            "Open or create a project before managing turnover packages.",
-          );
-        }
-
-        return (
-          <ReportsPage
-            key="turnover-packages"
-            currentProject={currentProject}
-            reportingIdentity={reportingIdentity}
-            view="turnover"
-            navigationItem={
-              attentionNavigation?.page === "Turnover packages"
-                ? attentionNavigation.item
-                : null
-            }
-          />
-        );
-
-      default:
-        if (isProjectPage(activePage) && !currentProject) {
-          return renderNoProjectSelected(
-            "Open or create a project before accessing this project module.",
-          );
-        }
-
-        return (
-          <section className="content-card placeholder">
-            <h3>{activePage}</h3>
-            <p>
-              {isProjectPage(activePage) && currentProject
-                ? `${activePage} for ${currentProject.name} will be implemented in a later version.`
-                : "This module will be implemented in a later version."}
-            </p>
-          </section>
         );
     }
   }

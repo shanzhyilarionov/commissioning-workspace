@@ -5,7 +5,23 @@ import {
   type Table,
   type UserOptions,
 } from "jspdf-autotable";
-import { exportColors } from "./exportTheme";
+import type { ReportingIdentity } from "../types/reportingIdentity";
+import { parseDisplayDate } from "./format";
+
+type PdfColor = [number, number, number];
+
+function grayscale(value: number): PdfColor {
+  return [value, value, value];
+}
+
+const pdfColors = {
+  heading: grayscale(26),
+  primary: grayscale(28),
+  muted: grayscale(120),
+  tableBorder: grayscale(212),
+  surfaceSubtle: grayscale(245),
+  background: grayscale(255),
+};
 
 export const PAGE_MARGIN = 14;
 const CONTENT_TOP = PAGE_MARGIN;
@@ -26,16 +42,16 @@ export function tableOptions(): UserOptions {
       font: "helvetica",
       fontSize: TABLE_FONT_SIZE,
       cellPadding: TABLE_CELL_PADDING,
-      textColor: exportColors.primary,
-      fillColor: exportColors.onStrong,
-      lineColor: exportColors.tableBorder,
+      textColor: pdfColors.primary,
+      fillColor: pdfColors.background,
+      lineColor: pdfColors.tableBorder,
       lineWidth: 0.2,
       overflow: "linebreak",
       valign: "top",
     },
     headStyles: {
-      fillColor: exportColors.surfaceSubtle,
-      textColor: exportColors.primary,
+      fillColor: pdfColors.surfaceSubtle,
+      textColor: pdfColors.primary,
       fontStyle: "bold",
     },
     rowPageBreak: "avoid",
@@ -71,7 +87,7 @@ export function tableSectionHead(title: string, columns: string[]): CellInput[][
       content: title,
       colSpan: columns.length,
       styles: {
-        fillColor: exportColors.onStrong,
+        fillColor: pdfColors.background,
         fontSize: 10,
         cellPadding: { top: 0, right: 0, bottom: 3, left: 0 },
         lineWidth: 0,
@@ -141,7 +157,7 @@ export function drawPageNumbers(document: jsPDF): void {
     document.setPage(pageNumber);
     document.setFont("helvetica", "normal");
     document.setFontSize(7);
-    document.setTextColor(...exportColors.muted);
+    document.setTextColor(...pdfColors.muted);
     document.text(
       `Page ${pageNumber} of ${totalPages}`,
       pageWidth / 2, pageHeight - 8, { align: "center" },
@@ -177,7 +193,61 @@ export function drawPdfTitle(
     styles: {
       font: "helvetica", fontStyle: "bold", halign: "center",
       cellPadding: { top: 0, right: 0, bottom: 3, left: 0 },
-      textColor: exportColors.heading, overflow: "linebreak",
+      textColor: pdfColors.heading, overflow: "linebreak",
     },
   });
+}
+
+export function displayText(value: string | null | undefined): string {
+  return value?.trim() || "-";
+}
+
+// Printed dates spell out the month so they cannot be misread.
+export function formatPdfDate(value: string | null | undefined): string {
+  if (!value) {
+    return "-";
+  }
+
+  const date = parseDisplayDate(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return date.toLocaleDateString("en-CA", {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+  });
+}
+
+// Printed timestamps are shown in UTC so they read the same everywhere.
+export function formatPdfDateTime(value: string | null | undefined): string {
+  if (!value?.trim()) {
+    return "-";
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
+// Adds the reporting job title under a signatory's name when the signatory is
+// the operator the reporting identity belongs to.
+export function nameWithJobTitle(
+  name: string,
+  identity: ReportingIdentity,
+): string {
+  const normalizedName = name.trim();
+  const title = identity.jobTitle.trim();
+  const isIdentityOperator =
+    normalizedName.localeCompare(identity.operatorName.trim(), undefined, {
+      sensitivity: "base",
+    }) === 0;
+
+  return title && normalizedName && isIdentityOperator
+    ? `${normalizedName}\n${title}`
+    : normalizedName;
 }

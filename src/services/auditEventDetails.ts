@@ -20,6 +20,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function parseDetails(detailsJson: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(detailsJson);
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 function valuesMatch(first: unknown, second: unknown): boolean {
   return JSON.stringify(first) === JSON.stringify(second);
 }
@@ -75,15 +84,9 @@ export function formatAuditDetailValue(value: unknown): string {
 export function getAuditEventDetails(
   event: Pick<AuditEvent, "detailsJson">,
 ): AuditEventDetails {
-  let parsed: unknown;
+  const parsed = parseDetails(event.detailsJson);
 
-  try {
-    parsed = JSON.parse(event.detailsJson);
-  } catch {
-    return { changes: [], values: [] };
-  }
-
-  if (!isRecord(parsed)) {
+  if (!parsed) {
     return { changes: [], values: [] };
   }
 
@@ -151,4 +154,32 @@ export function getAuditEventDetails(
     .map(([field, value]) => ({ field, value }));
 
   return { changes, values };
+}
+
+// Whether an audit event closes out work: a sign-off, a finalized package, a
+// status moving to a finished state, or a test item passing or being waived.
+export function isClosedOutAuditEvent(
+  action: string,
+  detailsJson: string,
+): boolean {
+  if (action === "signed" || action === "finalized") {
+    return true;
+  }
+
+  const details = parseDetails(detailsJson) ?? {};
+  const after = isRecord(details.after) ? details.after : {};
+
+  if (action === "status_changed") {
+    const status =
+      (typeof after.status === "string" && after.status) ||
+      (typeof details.afterStatus === "string" ? details.afterStatus : "");
+
+    return ["completed", "resolved", "closed"].includes(status);
+  }
+
+  if (action === "result_changed") {
+    return after.result === "pass" || after.result === "not_applicable";
+  }
+
+  return false;
 }

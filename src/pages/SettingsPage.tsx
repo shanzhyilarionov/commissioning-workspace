@@ -39,6 +39,8 @@ import type {
   WorkspaceBackupSummary,
 } from "../types/workspaceBackup";
 import type { AppTheme } from "../styles/theme";
+import { formatDateTime } from "../services/format";
+import { getErrorMessage } from "../services/errors";
 
 interface SettingsPageProps {
   projects: Project[];
@@ -50,14 +52,6 @@ interface SettingsPageProps {
   onWorkspaceRestored: () => Promise<void>;
 }
 
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : String(error || fallback);
-}
-
-function formatDateTime(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-}
 
 function formatBytes(value: number): string {
   if (value < 1024) {
@@ -192,7 +186,7 @@ function SettingsPage({
       } catch (error) {
         if (!cancelled) {
           setIdentityError(
-            errorMessage(error, "Failed to load the reporting identity."),
+            getErrorMessage(error, "Failed to load the reporting identity."),
           );
         }
       }
@@ -228,7 +222,7 @@ function SettingsPage({
       setAutomaticBackupStatus(await checkAutomaticWorkspaceBackup(next));
     } catch (error) {
       setAutomaticBackupError(
-        errorMessage(error, "Failed to update automatic backups."),
+        getErrorMessage(error, "Failed to update automatic backups."),
       );
     } finally {
       setIsUpdatingAutomaticBackups(false);
@@ -259,7 +253,7 @@ function SettingsPage({
       setAutomaticBackupStatus(status);
     } catch (error) {
       setAutomaticBackupError(
-        errorMessage(error, "Failed to change the backup location."),
+        getErrorMessage(error, "Failed to change the backup location."),
       );
     } finally {
       setIsChoosingBackupLocation(false);
@@ -285,7 +279,7 @@ function SettingsPage({
       setAutomaticBackupStatus(status);
     } catch (error) {
       setAutomaticBackupError(
-        errorMessage(error, "Failed to restore the default backup location."),
+        getErrorMessage(error, "Failed to restore the default backup location."),
       );
     } finally {
       setIsUpdatingAutomaticBackups(false);
@@ -309,7 +303,7 @@ function SettingsPage({
       onReportingIdentityChange(savedIdentity);
     } catch (error) {
       setIdentityError(
-        errorMessage(error, "Failed to save the reporting identity."),
+        getErrorMessage(error, "Failed to save the reporting identity."),
       );
     } finally {
       setIsSavingIdentity(false);
@@ -333,7 +327,7 @@ function SettingsPage({
       }
     } catch (error) {
       setExportError(
-        errorMessage(error, "Failed to export the selected projects."),
+        getErrorMessage(error, "Failed to export the selected projects."),
       );
     } finally {
       setIsExporting(false);
@@ -363,7 +357,7 @@ function SettingsPage({
       setSelectedImport(inspection);
     } catch (error) {
       setTransferError(
-        errorMessage(error, "Failed to validate the selected project package."),
+        getErrorMessage(error, "Failed to validate the selected project package."),
       );
     } finally {
       setIsInspectingImport(false);
@@ -394,7 +388,7 @@ function SettingsPage({
         await onProjectsImported();
       } catch (error) {
         setTransferError(
-          errorMessage(
+          getErrorMessage(
             error,
             "The projects were imported, but the project list could not be refreshed.",
           ),
@@ -402,7 +396,7 @@ function SettingsPage({
       }
     } catch (error) {
       setImportError(
-        errorMessage(error, "Failed to import the project package."),
+        getErrorMessage(error, "Failed to import the project package."),
       );
     } finally {
       setIsImporting(false);
@@ -415,7 +409,7 @@ function SettingsPage({
       await revealProjectPackage(path);
     } catch (error) {
       setTransferError(
-        errorMessage(error, "Failed to show the project package."),
+        getErrorMessage(error, "Failed to show the project package."),
       );
     }
   }
@@ -435,7 +429,7 @@ function SettingsPage({
       }
     } catch (error) {
       setBackupError(
-        errorMessage(error, "Failed to create the workspace backup."),
+        getErrorMessage(error, "Failed to create the workspace backup."),
       );
     } finally {
       setIsCreatingBackup(false);
@@ -463,7 +457,7 @@ function SettingsPage({
       }
     } catch (error) {
       setRestoreError(
-        errorMessage(error, "Failed to validate the selected backup."),
+        getErrorMessage(error, "Failed to validate the selected backup."),
       );
     } finally {
       setIsInspectingBackup(false);
@@ -475,7 +469,7 @@ function SettingsPage({
     try {
       await revealBackup(path);
     } catch (error) {
-      setBackupError(errorMessage(error, "Failed to show the backup file."));
+      setBackupError(getErrorMessage(error, "Failed to show the backup file."));
     }
   }
 
@@ -484,7 +478,7 @@ function SettingsPage({
     try {
       await openWorkspaceBackupDirectory();
     } catch (error) {
-      setBackupError(errorMessage(error, "Failed to open the backup folder."));
+      setBackupError(getErrorMessage(error, "Failed to open the backup folder."));
     }
   }
 
@@ -507,7 +501,7 @@ function SettingsPage({
       await restoreWorkspaceBackup(selectedBackup);
     } catch (error) {
       setRestoreError(
-        errorMessage(error, "Failed to restore the workspace backup."),
+        getErrorMessage(error, "Failed to restore the workspace backup."),
       );
       setIsRestoringBackup(false);
       return;
@@ -517,7 +511,7 @@ function SettingsPage({
       await onWorkspaceRestored();
     } catch (error) {
       setRestoreError(
-        errorMessage(
+        getErrorMessage(
           error,
           "The workspace was restored, but the interface could not reload it. Close and reopen the application to continue.",
         ),
@@ -549,7 +543,7 @@ function SettingsPage({
       await clearWorkspace();
     } catch (error) {
       setClearWorkspaceError(
-        errorMessage(error, "Failed to clear the workspace."),
+        getErrorMessage(error, "Failed to clear the workspace."),
       );
       setIsClearingWorkspace(false);
       return;
@@ -559,7 +553,7 @@ function SettingsPage({
       onWorkspaceCleared();
     } catch (error) {
       setClearWorkspaceError(
-        errorMessage(
+        getErrorMessage(
           error,
           "The workspace was cleared, but the interface could not refresh. Close and reopen the application to continue.",
         ),

@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { getTurnoverPackagePreflight } from "../repositories/turnoverRepository";
 import type { StructureKind } from "../types/readiness";
-import type {
-  CommissioningStage,
-  CommissioningSystem,
-  Subsystem,
+import {
+  commissioningStageLabels,
+  type CommissioningSystem,
+  type Subsystem,
 } from "../types/system";
 import type {
   CreateTurnoverPackageInput,
   TurnoverPackageCreationStatus,
   TurnoverPackagePreflight,
 } from "../types/turnover";
+import { getErrorMessage } from "../services/errors";
 
 interface TurnoverPackageModalProps {
   isOpen: boolean;
@@ -32,21 +33,6 @@ const emptyForm: CreateTurnoverPackageInput = {
   approvedBy: "",
   notes: "",
 };
-
-function formatStage(stage: CommissioningStage): string {
-  switch (stage) {
-    case "not_started":
-      return "Not started";
-    case "in_progress":
-      return "In progress";
-    case "ready":
-      return "Ready";
-    case "commissioned":
-      return "Commissioned";
-    case "handed_over":
-      return "Handed over";
-  }
-}
 
 function TurnoverPackageModal({
   isOpen,
@@ -139,9 +125,7 @@ function TurnoverPackageModal({
       } catch (error) {
         if (!cancelled) {
           setPreflightError(
-            error instanceof Error
-              ? error.message
-              : "Failed to review the selected scope.",
+            getErrorMessage(error, "Failed to review the selected scope."),
           );
         }
       } finally {
@@ -213,9 +197,7 @@ function TurnoverPackageModal({
       await onCreate(form);
     } catch (error) {
       setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Failed to create the turnover package.",
+        getErrorMessage(error, "Failed to create the turnover package."),
       );
     } finally {
       setIsSubmitting(false);
@@ -336,7 +318,7 @@ function TurnoverPackageModal({
                         <span
                           className={`status-badge ${preflight.scope.stage}`}
                         >
-                          {formatStage(preflight.scope.stage)}
+                          {commissioningStageLabels[preflight.scope.stage]}
                         </span>
                       </div>
 

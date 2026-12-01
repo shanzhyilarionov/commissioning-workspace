@@ -1,34 +1,9 @@
-import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
-import initSqlJs from "sql.js";
 import { describe, expect, it } from "vitest";
-
-const require = createRequire(import.meta.url);
-
-function readMigration(version: number): string {
-  const source = readFileSync(
-    new URL("../../src-tauri/src/lib.rs", import.meta.url),
-    "utf8",
-  );
-  const match = source.match(
-    new RegExp(
-      `version:\\s*${version},[\\s\\S]*?sql:\\s*r#"\\n([\\s\\S]*?)\\n\\s*"#,\\n\\s*kind:\\s*MigrationKind::Up`,
-    ),
-  );
-
-  if (!match) {
-    throw new Error(`Migration ${version} SQL was not found.`);
-  }
-
-  return match[1];
-}
+import { createTestDatabase, readMigrationSql } from "../testing/sqlite";
 
 describe("turnover package migrations", () => {
   it("preserves existing data and adds the void lifecycle", async () => {
-    const SQL = await initSqlJs({
-      locateFile: () => require.resolve("sql.js/dist/sql-wasm.wasm"),
-    });
-    const database = new SQL.Database();
+    const database = await createTestDatabase();
 
     database.run(`
       PRAGMA foreign_keys = ON;
@@ -125,7 +100,7 @@ describe("turnover package migrations", () => {
       );
     `);
 
-    database.run(readMigration(10));
+    database.run(readMigrationSql(10));
 
     const preservedDocument = database.exec(`
       SELECT title, category, revision, status, required_for_readiness
@@ -199,7 +174,7 @@ describe("turnover package migrations", () => {
       `),
     ).not.toThrow();
 
-    database.run(readMigration(11));
+    database.run(readMigrationSql(11));
 
     const migratedPackage = database.exec(`
       SELECT status, voided_at, void_reason

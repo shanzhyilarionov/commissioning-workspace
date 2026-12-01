@@ -9,6 +9,18 @@ export type AuditEntityType =
   | "document"
   | "turnover_package";
 
+export const auditEntityLabels: Record<AuditEntityType, string> = {
+  project: "Project",
+  system: "System",
+  subsystem: "Subsystem",
+  asset: "Asset",
+  issue: "Issue",
+  test_record: "Test record",
+  test_item: "Test item",
+  document: "Document",
+  turnover_package: "Turnover package",
+};
+
 export type AuditAction =
   | "created"
   | "updated"

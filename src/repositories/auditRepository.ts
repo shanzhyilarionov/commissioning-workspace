@@ -19,10 +19,6 @@ interface AuditEventRow {
   created_at: string;
 }
 
-interface SettingRow {
-  value: string;
-}
-
 function mapAuditEvent(row: AuditEventRow): AuditEvent {
   return {
     id: row.id,
@@ -37,57 +33,6 @@ function mapAuditEvent(row: AuditEventRow): AuditEvent {
     detailsJson: row.details_json,
     createdAt: row.created_at,
   };
-}
-
-export async function getCurrentOperator(): Promise<string> {
-  const database = await getDatabase();
-  const rows = await database.select<SettingRow[]>(
-    `
-      SELECT value
-      FROM workspace_settings
-      WHERE key = 'current_operator'
-      LIMIT 1
-    `,
-  );
-
-  return rows[0]?.value ?? "";
-}
-
-export async function setCurrentOperator(
-  operatorName: string,
-): Promise<string> {
-  const normalizedName = operatorName.trim();
-  const database = await getDatabase();
-
-  if (!normalizedName) {
-    await database.execute(
-      `
-        DELETE FROM workspace_settings
-        WHERE key = 'current_operator'
-      `,
-    );
-
-    return "";
-  }
-
-  const updatedAt = new Date().toISOString();
-
-  await database.execute(
-    `
-      INSERT INTO workspace_settings (
-        key,
-        value,
-        updated_at
-      )
-      VALUES ('current_operator', $1, $2)
-      ON CONFLICT(key) DO UPDATE SET
-        value = excluded.value,
-        updated_at = excluded.updated_at
-    `,
-    [normalizedName, updatedAt],
-  );
-
-  return normalizedName;
 }
 
 async function queryAuditEvents(

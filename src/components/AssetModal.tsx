@@ -14,6 +14,7 @@ import type {
   CommissioningSystem,
   Subsystem,
 } from "../types/system";
+import { getErrorMessage } from "../services/errors";
 
 interface AssetModalProps {
   isOpen: boolean;
@@ -266,9 +267,7 @@ function AssetModal({
       });
     } catch (error) {
       setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Failed to save the asset.",
+        getErrorMessage(error, "Failed to save the asset."),
       );
     } finally {
       setIsSubmitting(false);

@@ -1,4 +1,6 @@
 import { getDatabase } from "../services/database";
+import { percentOf } from "../services/format";
+import { toNumber } from "./queryValues";
 import type {
   CommissioningReadiness,
   ProjectStructureProgress,
@@ -18,10 +20,6 @@ interface StructureProgressRow {
   test_item_failed: number;
   active_issue_total: number;
   critical_issue_total: number;
-}
-
-function toNumber(value: number | null | undefined): number {
-  return Number(value ?? 0);
 }
 
 function calculateReadiness(
@@ -78,10 +76,8 @@ function mapProgressRow(row: StructureProgressRow): StructureProgress {
   const criticalIssueTotal = toNumber(row.critical_issue_total);
   const completionPercent =
     testItemTotal > 0
-      ? Math.round((testItemCompleted / testItemTotal) * 100)
-      : assetTotal > 0
-        ? Math.round((assetCompleted / assetTotal) * 100)
-        : 0;
+      ? percentOf(testItemCompleted, testItemTotal)
+      : percentOf(assetCompleted, assetTotal);
 
   return {
     structureId: row.structure_id,

@@ -8,6 +8,7 @@ import type {
   TestRecord,
   TestRecordCompletionInput,
 } from "../types/testRecord";
+import { getErrorMessage } from "../services/errors";
 
 interface TestRecordCompletionModalProps {
   isOpen: boolean;
@@ -85,9 +86,7 @@ function TestRecordCompletionModal({
       await onComplete(form);
     } catch (error) {
       setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Failed to complete the record.",
+        getErrorMessage(error, "Failed to complete the record."),
       );
     } finally {
       setIsSubmitting(false);

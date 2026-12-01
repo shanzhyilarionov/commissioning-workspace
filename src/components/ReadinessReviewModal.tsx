@@ -5,7 +5,8 @@ import type {
   StageTransitionInput,
   StructureReadinessReview,
 } from "../types/readiness";
-import type { CommissioningStage } from "../types/system";
+import { commissioningStageLabels } from "../types/system";
+import { getErrorMessage } from "../services/errors";
 
 interface ReadinessReviewModalProps {
   review: StructureReadinessReview | null;
@@ -15,21 +16,6 @@ interface ReadinessReviewModalProps {
   onRetry: () => void;
   onNavigate: (blocker: ReadinessBlocker) => void;
   onTransition: (input: StageTransitionInput) => Promise<void>;
-}
-
-function formatStage(stage: CommissioningStage): string {
-  switch (stage) {
-    case "not_started":
-      return "Not started";
-    case "in_progress":
-      return "In progress";
-    case "ready":
-      return "Ready";
-    case "commissioned":
-      return "Commissioned";
-    case "handed_over":
-      return "Handed over";
-  }
 }
 
 function formatBlockerType(type: ReadinessBlocker["type"]): string {
@@ -116,9 +102,7 @@ function ReadinessReviewModal({
       });
     } catch (error) {
       setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Failed to update the commissioning stage.",
+        getErrorMessage(error, "Failed to update the commissioning stage."),
       );
     } finally {
       setIsSubmitting(false);
@@ -169,14 +153,14 @@ function ReadinessReviewModal({
                     </p>
                   </div>
                   <span className={`status-badge ${review.stage}`}>
-                    {formatStage(review.stage)}
+                    {commissioningStageLabels[review.stage]}
                   </span>
                 </div>
 
                 <div className="readiness-summary-grid">
                   <div>
                     <span>Current stage</span>
-                    <strong>{formatStage(review.stage)}</strong>
+                    <strong>{commissioningStageLabels[review.stage]}</strong>
                   </div>
                   <div>
                     <span>Readiness</span>
@@ -189,7 +173,7 @@ function ReadinessReviewModal({
                   <div>
                     <span>Next stage</span>
                     <strong>
-                      {targetStage ? formatStage(targetStage) : "Workflow complete"}
+                      {targetStage ? commissioningStageLabels[targetStage] : "Workflow complete"}
                     </strong>
                   </div>
                 </div>
@@ -319,7 +303,7 @@ function ReadinessReviewModal({
                         <article key={record.id} className="readiness-history-item">
                           <div className="readiness-history-heading">
                             <strong>
-                              {formatStage(record.fromStage)} → {formatStage(record.toStage)}
+                              {commissioningStageLabels[record.fromStage]} → {commissioningStageLabels[record.toStage]}
                             </strong>
                             <time>{formatDateTime(record.createdAt)}</time>
                           </div>
@@ -354,7 +338,7 @@ function ReadinessReviewModal({
                 >
                   {isSubmitting
                     ? "Saving stage..."
-                    : `Mark as ${formatStage(targetStage).toLowerCase()}`}
+                    : `Mark as ${commissioningStageLabels[targetStage].toLowerCase()}`}
                 </button>
               )}
             </div>

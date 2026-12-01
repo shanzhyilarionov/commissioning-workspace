@@ -11,6 +11,7 @@ import type {
   IssuePriority,
   IssueStatus,
 } from "../types/issue";
+import { getErrorMessage } from "../services/errors";
 
 interface IssueModalProps {
   isOpen: boolean;
@@ -113,9 +114,7 @@ function IssueModal({
       });
     } catch (error) {
       setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Failed to save the issue.",
+        getErrorMessage(error, "Failed to save the issue."),
       );
     } finally {
       setIsSubmitting(false);

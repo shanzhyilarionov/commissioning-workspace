@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { closeDatabase, getDatabase } from "./database";
+import { chooseSavePath, fileNameTimestamp } from "./exportFiles";
 import type {
   AutomaticBackupPreferences,
   AutomaticBackupStatus,
@@ -9,6 +10,7 @@ import type {
   WorkspaceBackupSummary,
   WorkspaceRestoreSummary,
 } from "../types/workspaceBackup";
+import { getErrorMessage } from "./errors";
 
 const AUTOMATIC_BACKUP_PREFERENCES_KEY =
   "commissioning-workspace.automatic-backups";
@@ -49,13 +51,8 @@ export function subscribeAutomaticBackupMonitor(
   return () => automaticBackupMonitorListeners.delete(listener);
 }
 
-function automaticBackupErrorMessage(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : String(error || "Automatic backup failed.");
-}
 
-export const DEFAULT_AUTOMATIC_BACKUP_PREFERENCES: AutomaticBackupPreferences = {
+const DEFAULT_AUTOMATIC_BACKUP_PREFERENCES: AutomaticBackupPreferences = {
   enabled: true,
   frequency: "daily",
   retentionCount: 10,
@@ -101,7 +98,7 @@ export function saveAutomaticBackupPreferences(
   );
 }
 
-export async function runAutomaticWorkspaceBackup(
+async function runAutomaticWorkspaceBackup(
   preferences: AutomaticBackupPreferences,
 ): Promise<AutomaticBackupStatus> {
   if (!preferences.enabled) {
@@ -115,7 +112,7 @@ export async function runAutomaticWorkspaceBackup(
   });
 }
 
-export async function getAutomaticWorkspaceBackupStatus(
+async function getAutomaticWorkspaceBackupStatus(
   preferences: AutomaticBackupPreferences = getAutomaticBackupPreferences(),
 ): Promise<AutomaticBackupStatus> {
   return invoke<AutomaticBackupStatus>("get_automatic_workspace_backup_status", {
@@ -139,7 +136,7 @@ export function checkAutomaticWorkspaceBackup(
     } catch (error) {
       publishAutomaticBackupMonitorSnapshot({
         status: automaticBackupMonitorSnapshot.status,
-        error: automaticBackupErrorMessage(error),
+        error: getErrorMessage(error, "Automatic backup failed."),
         checkedAt: new Date().toISOString(),
       });
       throw error;
@@ -164,36 +161,20 @@ export async function chooseAutomaticBackupDirectory(): Promise<string | null> {
   return typeof selectedPath === "string" ? selectedPath : null;
 }
 
-function defaultBackupFileName(): string {
-  const timestamp = new Date()
-    .toISOString()
-    .replace("T", " ")
-    .replace(/:/g, "-")
-    .slice(0, 19);
-  return `Commissioning Workspace - ${timestamp}.cwb`;
-}
-
 export async function chooseAndCreateWorkspaceBackup(): Promise<
   WorkspaceBackupSummary | null
 > {
-  const selectedPath = await save({
+  const outputPath = await chooseSavePath({
     title: "Create workspace backup",
-    defaultPath: defaultBackupFileName(),
-    filters: [
-      {
-        name: "Commissioning Workspace backup",
-        extensions: ["cwb"],
-      },
-    ],
+    defaultFileName: `Commissioning Workspace - ${fileNameTimestamp()}.cwb`,
+    filterName: "Commissioning Workspace backup",
+    extension: "cwb",
   });
 
-  if (!selectedPath) {
+  if (!outputPath) {
     return null;
   }
 
-  const outputPath = selectedPath.toLowerCase().endsWith(".cwb")
-    ? selectedPath
-    : `${selectedPath}.cwb`;
   return invoke<WorkspaceBackupSummary>("create_workspace_backup", {
     outputPath,
   });

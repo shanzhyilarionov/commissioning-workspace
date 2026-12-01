@@ -1,4 +1,5 @@
 import { getDatabase } from "../services/database";
+import { assertAssetBelongsToProject } from "./assetRepository";
 import {
   clearAuditOperationContext,
   setAuditOperationContext,
@@ -242,33 +243,6 @@ function normalizeSortOrder(sortOrder: number): number {
   return Math.max(0, Math.trunc(sortOrder));
 }
 
-async function assertAssetBelongsToProject(
-  projectId: string,
-  assetId: string | null,
-): Promise<void> {
-  if (!assetId) {
-    return;
-  }
-
-  const database = await getDatabase();
-  const rows = await database.select<{ id: string }[]>(
-    `
-      SELECT id
-      FROM assets
-      WHERE id = $1
-        AND project_id = $2
-      LIMIT 1
-    `,
-    [assetId, projectId],
-  );
-
-  if (rows.length === 0) {
-    throw new Error(
-      "The selected asset does not belong to this project.",
-    );
-  }
-}
-
 async function touchTestRecord(
   testRecordId: string,
 ): Promise<void> {
@@ -323,7 +297,7 @@ export async function getTestRecordById(
   return mapTestRecordRow(row);
 }
 
-export async function getTestItemById(
+async function getTestItemById(
   testItemId: string,
 ): Promise<TestItem> {
   const database = await getDatabase();

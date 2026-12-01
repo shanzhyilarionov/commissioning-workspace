@@ -1,7 +1,8 @@
 import { getDatabase } from "../services/database";
-import type {
-  TestItemResult,
-  TestRecordType,
+import {
+  testRecordTypeLabels,
+  type TestItemResult,
+  type TestRecordType,
 } from "../types/testRecord";
 
 interface FailedTestItemContextRow {
@@ -17,21 +18,11 @@ interface FailedTestItemContextRow {
   linked_issue_id: string | null;
 }
 
-function formatRecordType(
-  recordType: TestRecordType,
-): string {
-  return recordType === "checklist"
-    ? "checklist"
-    : "functional test";
-}
-
 function buildIssueDescription(
   row: FailedTestItemContextRow,
 ): string {
   const sections = [
-    `Failed during ${formatRecordType(
-      row.record_type,
-    )}: ${row.test_record_title}.`,
+    `Failed during ${testRecordTypeLabels[row.record_type].toLowerCase()}: ${row.test_record_title}.`,
   ];
 
   if (row.acceptance_criteria.trim()) {

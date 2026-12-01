@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import PagePlaceholder from "../components/PagePlaceholder";
 import ActionMenu from "../components/ActionMenu";
 import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
 import ClickableTableRow from "../components/ClickableTableRow";
@@ -38,17 +39,19 @@ import type {
   StructureReadinessReview,
   StructureReadinessSummary,
 } from "../types/readiness";
-import type {
-  CommissioningStage,
-  CommissioningSystem,
-  StructureInput,
-  Subsystem,
+import {
+  commissioningStageLabels,
+  type CommissioningStage,
+  type CommissioningSystem,
+  type StructureInput,
+  type Subsystem,
 } from "../types/system";
 import type {
   CommissioningReadiness,
   ProjectStructureProgress,
   StructureProgress,
 } from "../types/systemProgress";
+import { getErrorMessage } from "../services/errors";
 
 interface SystemManagementPageProps {
   currentProject: Project;
@@ -109,21 +112,6 @@ function formatReadiness(readiness: CommissioningReadiness): string {
   }
 }
 
-function formatStage(stage: CommissioningStage): string {
-  switch (stage) {
-    case "not_started":
-      return "Not started";
-    case "in_progress":
-      return "In progress";
-    case "ready":
-      return "Ready";
-    case "commissioned":
-      return "Commissioned";
-    case "handed_over":
-      return "Handed over";
-  }
-}
-
 function StageFilterSelect({
   value,
   ariaLabel,
@@ -143,7 +131,7 @@ function StageFilterSelect({
       <option value="all">All stages</option>
       {COMMISSIONING_STAGES.map((stage) => (
         <option key={stage} value={stage}>
-          {formatStage(stage)}
+          {commissioningStageLabels[stage]}
         </option>
       ))}
     </FilterSelect>
@@ -180,7 +168,7 @@ function StructureStatusCell({
 function StructureStageCell({ stage }: { stage: CommissioningStage }) {
   return (
     <span className={`status-badge structure-stage ${stage}`}>
-      {formatStage(stage)}
+      {commissioningStageLabels[stage]}
     </span>
   );
 }
@@ -273,7 +261,7 @@ function SystemManagementPage({
       .catch((error: unknown) => {
         if (!cancelled) {
           setLoadError(
-            error instanceof Error ? error.message : "Failed to load systems.",
+            getErrorMessage(error, "Failed to load systems."),
           );
         }
       })
@@ -306,9 +294,7 @@ function SystemManagementPage({
       setProjectProgress(null);
       setReadinessSummaries([]);
       setProgressError(
-        error instanceof Error
-          ? error.message
-          : "Failed to calculate commissioning progress.",
+        getErrorMessage(error, "Failed to calculate commissioning progress."),
       );
     }
   }, [currentProject.id]);
@@ -333,33 +319,6 @@ function SystemManagementPage({
       setSearchQuery("");
     }
   }, [isLoading, loadError, onSelectSystem, selectedSystem, selectedSystemId]);
-
-  useEffect(() => {
-    function handleDocumentMouseDown(event: MouseEvent) {
-      const target = event.target;
-
-      if (
-        target instanceof Element &&
-        !target.closest("[data-project-action-menu]")
-      ) {
-        setOpenMenuId(null);
-      }
-    }
-
-    function handleDocumentKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setOpenMenuId(null);
-      }
-    }
-
-    document.addEventListener("mousedown", handleDocumentMouseDown);
-    document.addEventListener("keydown", handleDocumentKeyDown);
-
-    return () => {
-      document.removeEventListener("mousedown", handleDocumentMouseDown);
-      document.removeEventListener("keydown", handleDocumentKeyDown);
-    };
-  }, []);
 
   const filteredSystems = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -470,9 +429,7 @@ function SystemManagementPage({
       } catch (error) {
         setReadinessReview(null);
         setReviewError(
-          error instanceof Error
-            ? error.message
-            : "Failed to load the readiness review.",
+          getErrorMessage(error, "Failed to load the readiness review."),
         );
       } finally {
         setIsLoadingReview(false);
@@ -625,9 +582,7 @@ function SystemManagementPage({
       setDeleteTarget(null);
     } catch (error) {
       setDeleteError(
-        error instanceof Error
-          ? error.message
-          : `Failed to delete the ${deleteTarget.kind}.`,
+        getErrorMessage(error, `Failed to delete the ${deleteTarget.kind}.`),
       );
     } finally {
       setIsDeleting(false);
@@ -668,17 +623,13 @@ function SystemManagementPage({
 
   if (isLoading) {
     return (
-      <section className="content-card placeholder">
-        <h3>Loading systems</h3>
-      </section>
+      <PagePlaceholder title="Loading systems" />
     );
   }
 
   if (loadError) {
     return (
-      <section className="content-card placeholder">
-        <h3>Unable to load systems</h3>
-        <p>{loadError}</p>
+      <PagePlaceholder title="Unable to load systems" message={loadError}>
         <button
           className="secondary-button"
           type="button"
@@ -686,7 +637,7 @@ function SystemManagementPage({
         >
           Try again
         </button>
-      </section>
+      </PagePlaceholder>
     );
   }
 

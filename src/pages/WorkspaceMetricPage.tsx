@@ -17,6 +17,8 @@ import {
   type WorkspaceMetricEntry,
   type WorkspaceMetricKind,
 } from "../types/workspaceMetric";
+import { formatDate, toSentenceCaseLabel } from "../services/format";
+import { getErrorMessage } from "../services/errors";
 
 type WorkspaceMetricPageProps =
   | {
@@ -66,24 +68,6 @@ const projectSearchPlaceholders: Record<
   active_issues: "Search issues...",
 };
 
-function formatLabel(value: string): string {
-  return value
-    .replace(/_/g, " ")
-    .replace(/^./, (letter) => letter.toUpperCase());
-}
-
-function formatDueDate(dueDate: string | null): string {
-  if (!dueDate) {
-    return "-";
-  }
-
-  const date = new Date(`${dueDate}T00:00:00`);
-
-  return Number.isNaN(date.getTime())
-    ? dueDate
-    : date.toLocaleDateString("en-CA");
-}
-
 function getSearchValues(entry: WorkspaceMetricEntry): string[] {
   switch (entry.kind) {
     case "assets":
@@ -92,7 +76,7 @@ function getSearchValues(entry: WorkspaceMetricEntry): string[] {
         entry.name,
         entry.projectName,
         entry.system,
-        formatLabel(entry.status),
+        toSentenceCaseLabel(entry.status),
       ];
     case "test_results":
       return [
@@ -105,8 +89,8 @@ function getSearchValues(entry: WorkspaceMetricEntry): string[] {
       return [
         entry.title,
         entry.projectName,
-        formatLabel(entry.priority),
-        formatLabel(entry.status),
+        toSentenceCaseLabel(entry.priority),
+        toSentenceCaseLabel(entry.status),
       ];
     case "attention_projects":
       return [entry.projectName];
@@ -220,7 +204,7 @@ function renderCells(
           <td>{entry.system || "-"}</td>
           <td className="status-cell">
             <span className={`status-badge ${entry.status}`}>
-              {formatLabel(entry.status)}
+              {toSentenceCaseLabel(entry.status)}
             </span>
           </td>
         </>
@@ -253,12 +237,12 @@ function renderCells(
           {showProject && <td>{entry.projectName}</td>}
           <td className="status-cell">
             <span className={`status-badge issue-priority-${entry.priority}`}>
-              {formatLabel(entry.priority)}
+              {toSentenceCaseLabel(entry.priority)}
             </span>
           </td>
           <td className="status-cell">
             <span className={`status-badge issue-status-${entry.status}`}>
-              {formatLabel(entry.status)}
+              {toSentenceCaseLabel(entry.status)}
             </span>
           </td>
           <td>
@@ -266,7 +250,7 @@ function renderCells(
               className={entry.isOverdue ? "workspace-metric-overdue" : undefined}
               title={entry.isOverdue ? "Overdue" : undefined}
             >
-              {formatDueDate(entry.dueDate)}
+              {formatDate(entry.dueDate)}
             </span>
           </td>
         </>
@@ -328,7 +312,7 @@ export default function WorkspaceMetricPage({
       .catch((error: unknown) => {
         if (!cancelled) {
           setLoadError(
-            error instanceof Error ? error.message : "Failed to load entries.",
+            getErrorMessage(error, "Failed to load entries."),
           );
         }
       })

@@ -1,10 +1,14 @@
+import { isClosedOutAuditEvent } from "../services/auditEventDetails";
 import { getDatabase } from "../services/database";
-import { toLocalDateString } from "../services/localDate";
+import { percentOf, toLocalDateString } from "../services/format";
+import { toNumber } from "./queryValues";
 import type {
   WorkspaceAnalytics,
   WorkspaceDailyActivity,
   WorkspaceWeeklyActivity,
 } from "../types/workspaceAnalytics";
+
+const DAY_MILLISECONDS = 24 * 60 * 60 * 1000;
 
 interface WorkspaceSummaryRow {
   asset_total: number;
@@ -56,10 +60,6 @@ interface ActivityEventRow {
   created_at: string;
 }
 
-function toNumber(value: number | null | undefined): number {
-  return Number(value ?? 0);
-}
-
 function startOfLocalWeek(value: Date): Date {
   const result = new Date(value);
   const dayOffset = (result.getDay() + 6) % 7;
@@ -97,8 +97,7 @@ function createDailyActivity(
   today.setHours(0, 0, 0, 0);
   const dayCount =
     Math.round(
-      (today.getTime() - firstWeekStart.getTime()) /
-        (24 * 60 * 60 * 1000),
+      (today.getTime() - firstWeekStart.getTime()) / DAY_MILLISECONDS,
     ) + 1;
 
   return Array.from({ length: dayCount }, (_, index) => {
@@ -117,61 +116,6 @@ function createDailyActivity(
   });
 }
 
-function parseDetails(value: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    return parsed && typeof parsed === "object"
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-function readNestedValue(
-  value: Record<string, unknown>,
-  objectKey: string,
-  fieldKey: string,
-): string {
-  const nestedValue = value[objectKey];
-
-  if (!nestedValue || typeof nestedValue !== "object") {
-    return "";
-  }
-
-  const fieldValue = (nestedValue as Record<string, unknown>)[
-    fieldKey
-  ];
-
-  return typeof fieldValue === "string" ? fieldValue : "";
-}
-
-function isClosedOutEvent(event: ActivityEventRow): boolean {
-  if (event.action === "signed" || event.action === "finalized") {
-    return true;
-  }
-
-  const details = parseDetails(event.details_json);
-
-  if (event.action === "status_changed") {
-    const status =
-      readNestedValue(details, "after", "status") ||
-      (typeof details.afterStatus === "string"
-        ? details.afterStatus
-        : "");
-
-    return ["completed", "resolved", "closed"].includes(status);
-  }
-
-  if (event.action === "result_changed") {
-    const result = readNestedValue(details, "after", "result");
-
-    return result === "pass" || result === "not_applicable";
-  }
-
-  return false;
-}
-
 function getWeekIndex(
   eventDate: Date,
   firstWeekStart: Date,
@@ -180,7 +124,7 @@ function getWeekIndex(
   const elapsedMilliseconds =
     eventWeekStart.getTime() - firstWeekStart.getTime();
 
-  return Math.round(elapsedMilliseconds / (7 * 24 * 60 * 60 * 1000));
+  return Math.round(elapsedMilliseconds / (7 * DAY_MILLISECONDS));
 }
 
 function getDayIndex(eventDate: Date, firstWeekStart: Date): number {
@@ -188,8 +132,7 @@ function getDayIndex(eventDate: Date, firstWeekStart: Date): number {
   eventDay.setHours(0, 0, 0, 0);
 
   return Math.round(
-    (eventDay.getTime() - firstWeekStart.getTime()) /
-      (24 * 60 * 60 * 1000),
+    (eventDay.getTime() - firstWeekStart.getTime()) / DAY_MILLISECONDS,
   );
 }
 
@@ -543,7 +486,7 @@ export async function getWorkspaceAnalytics(): Promise<WorkspaceAnalytics> {
     const weekIndex = getWeekIndex(eventDate, firstWeekStart);
     const dayIndex = getDayIndex(eventDate, firstWeekStart);
     const isCreated = event.action === "created";
-    const isClosedOut = isClosedOutEvent(event);
+    const isClosedOut = isClosedOutAuditEvent(event.action, event.details_json);
 
     if (weekIndex >= 0 && weekIndex < weeklyActivity.length) {
       if (isCreated) {
@@ -595,7 +538,7 @@ export async function getWorkspaceAnalytics(): Promise<WorkspaceAnalytics> {
       failed,
       notApplicable: toNumber(summary?.test_item_not_applicable),
       assessed,
-      passRate: assessed === 0 ? 0 : Math.round((passed / assessed) * 100),
+      passRate: percentOf(passed, assessed),
     },
     issues: {
       total: toNumber(summary?.issue_total),

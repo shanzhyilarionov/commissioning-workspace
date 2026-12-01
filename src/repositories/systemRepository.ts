@@ -350,7 +350,7 @@ export async function listSubsystemsByProject(
   return rows.map(mapSubsystemRow);
 }
 
-export async function createSystem(
+async function createSystem(
   projectId: string,
   name: string,
 ): Promise<CommissioningSystem> {
@@ -505,7 +505,7 @@ export async function deleteSystem(systemId: string): Promise<void> {
   );
 }
 
-export async function createSubsystem(
+async function createSubsystem(
   systemId: string,
   name: string,
 ): Promise<Subsystem> {

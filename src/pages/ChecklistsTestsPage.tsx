@@ -4,6 +4,7 @@ import {
   useState,
 } from "react";
 
+import PagePlaceholder from "../components/PagePlaceholder";
 import ActionMenu from "../components/ActionMenu";
 import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
 import ClickableTableRow from "../components/ClickableTableRow";
@@ -19,12 +20,14 @@ import {
   updateTestRecord,
 } from "../repositories/testRecordRepository";
 import type { Asset } from "../types/asset";
+import { formatDate } from "../services/format";
 import type { Project } from "../types/project";
-import type {
-  TestRecord,
-  TestRecordInput,
-  TestRecordStatus,
-  TestRecordType,
+import {
+  testRecordStatusLabels,
+  testRecordTypeLabels,
+  type TestRecord,
+  type TestRecordInput,
+  type TestRecordType,
 } from "../types/testRecord";
 import type {
   TestRecordFilterPreset,
@@ -32,45 +35,19 @@ import type {
 } from "../types/navigation";
 import TestRecordDetailPage from "./TestRecordDetailPage";
 import FilterSelect from "../components/FilterSelect";
+import { getErrorMessage } from "../services/errors";
 
 interface ChecklistsTestsPageProps {
   currentProject: Project;
   filterPreset?: TestRecordFilterPreset | null;
+  // Changes whenever the page is opened from navigation, which returns from
+  // an open test record to the list.
+  navigationRequestId: number;
 }
 
 type TestRecordTypeFilter =
   | "all"
   | TestRecordType;
-
-function formatTestRecordType(
-  recordType: TestRecordType,
-): string {
-  switch (recordType) {
-    case "checklist":
-      return "Checklist";
-
-    case "functional_test":
-      return "Functional test";
-  }
-}
-
-function formatTestRecordStatus(
-  status: TestRecordStatus,
-): string {
-  switch (status) {
-    case "not_started":
-      return "Not started";
-
-    case "in_progress":
-      return "In progress";
-
-    case "completed":
-      return "Completed";
-
-    case "blocked":
-      return "Blocked";
-  }
-}
 
 function sortTestRecords(
   records: TestRecord[],
@@ -100,6 +77,7 @@ function sortTestRecords(
 function ChecklistsTestsPage({
   currentProject,
   filterPreset = null,
+  navigationRequestId,
 }: ChecklistsTestsPageProps) {
   const [testRecords, setTestRecords] =
     useState<TestRecord[]>([]);
@@ -159,72 +137,10 @@ function ChecklistsTestsPage({
     setOpenMenuTestRecordId,
   ] = useState<string | null>(null);
 
-
   useEffect(() => {
-    function handleDocumentMouseDown(
-      event: MouseEvent,
-    ) {
-      const target = event.target;
-
-      if (!(target instanceof Element)) {
-        return;
-      }
-
-      const navigationButton =
-        target.closest(
-          "button.nav-item",
-        );
-
-      if (
-        navigationButton instanceof
-          HTMLButtonElement &&
-        navigationButton.textContent?.trim() ===
-          "Checklists & Tests"
-      ) {
-        setSelectedTestRecord(null);
-        setOpenMenuTestRecordId(null);
-        return;
-      }
-
-      if (
-        !target.closest(
-          "[data-project-action-menu]",
-        )
-      ) {
-        setOpenMenuTestRecordId(null);
-      }
-    }
-
-    function handleDocumentKeyDown(
-      event: KeyboardEvent,
-    ) {
-      if (event.key === "Escape") {
-        setOpenMenuTestRecordId(null);
-      }
-    }
-
-    document.addEventListener(
-      "mousedown",
-      handleDocumentMouseDown,
-    );
-
-    document.addEventListener(
-      "keydown",
-      handleDocumentKeyDown,
-    );
-
-    return () => {
-      document.removeEventListener(
-        "mousedown",
-        handleDocumentMouseDown,
-      );
-
-      document.removeEventListener(
-        "keydown",
-        handleDocumentKeyDown,
-      );
-    };
-  }, []);
+    setSelectedTestRecord(null);
+    setOpenMenuTestRecordId(null);
+  }, [navigationRequestId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -260,9 +176,7 @@ function ChecklistsTestsPage({
       } catch (error) {
         if (!cancelled) {
           setLoadError(
-            error instanceof Error
-              ? error.message
-              : "Failed to load checklists and tests.",
+            getErrorMessage(error, "Failed to load checklists and tests."),
           );
         }
       } finally {
@@ -326,12 +240,8 @@ function ChecklistsTestsPage({
             testRecord.description,
             testRecord.assetTag ?? "",
             testRecord.assetName ?? "",
-            formatTestRecordType(
-              testRecord.recordType,
-            ),
-            formatTestRecordStatus(
-              testRecord.status,
-            ),
+            testRecordTypeLabels[testRecord.recordType],
+            testRecordStatusLabels[testRecord.status],
           ]
             .join(" ")
             .toLowerCase();
@@ -512,9 +422,7 @@ function ChecklistsTestsPage({
       setTestRecordToDelete(null);
     } catch (error) {
       setTestRecordDeleteError(
-        error instanceof Error
-          ? error.message
-          : "Failed to delete the checklist or test.",
+        getErrorMessage(error, "Failed to delete the checklist or test."),
       );
     } finally {
       setIsDeletingTestRecord(false);
@@ -523,23 +431,13 @@ function ChecklistsTestsPage({
 
   if (isLoading) {
     return (
-      <section className="content-card placeholder">
-        <h3>
-          Loading checklists and tests
-        </h3>
-      </section>
+      <PagePlaceholder title="Loading checklists and tests" />
     );
   }
 
   if (loadError) {
     return (
-      <section className="content-card placeholder">
-        <h3>
-          Unable to load checklists and tests
-        </h3>
-
-        <p>{loadError}</p>
-      </section>
+      <PagePlaceholder title="Unable to load checklists and tests" message={loadError} />
     );
   }
 
@@ -687,163 +585,155 @@ function ChecklistsTestsPage({
             ariaLabel="Checklists and tests"
             header={
               <tr>
-                                <th>Title</th>
-                                <th>Type</th>
-                                <th>Asset</th>
-                                <th className="numeric-column">Progress</th>
-                                <th>Status</th>
-                                <th>Updated</th>
-                                <th aria-label="Record actions" />
-                              </tr>
+                <th>Title</th>
+                <th>Type</th>
+                <th>Asset</th>
+                <th className="numeric-column">Progress</th>
+                <th>Status</th>
+                <th>Updated</th>
+                <th aria-label="Record actions" />
+              </tr>
             }
             body={
               <>
                 {filteredTestRecords.map(
-                                  (testRecord) => (
-                                    <ClickableTableRow
-                                      key={testRecord.id}
-                                      data-navigation-id={testRecord.id}
-                                      onOpen={() =>
-                                        handleOpenTestRecord(testRecord)
-                                      }
-                                    >
-                                      <td
-                                        className="issue-title-cell"
-                                        title={
-                                          testRecord.title
-                                        }
-                                      >
-                                        <button
-                                          className="test-record-title-button"
-                                          type="button"
-                                          onClick={() =>
-                                            handleOpenTestRecord(
-                                              testRecord,
-                                            )
-                                          }
-                                        >
-                                          <strong className="issue-title-text">
-                                            {
-                                              testRecord.title
-                                            }
-                                          </strong>
-                                        </button>
-                                      </td>
+                  (testRecord) => (
+                    <ClickableTableRow
+                      key={testRecord.id}
+                      data-navigation-id={testRecord.id}
+                      onOpen={() =>
+                        handleOpenTestRecord(testRecord)
+                      }
+                    >
+                      <td
+                        className="issue-title-cell"
+                        title={
+                          testRecord.title
+                        }
+                      >
+                        <button
+                          className="test-record-title-button"
+                          type="button"
+                          onClick={() =>
+                            handleOpenTestRecord(
+                              testRecord,
+                            )
+                          }
+                        >
+                          <strong className="issue-title-text">
+                            {
+                              testRecord.title
+                            }
+                          </strong>
+                        </button>
+                      </td>
 
-                                      <td>
-                                        {formatTestRecordType(
-                                          testRecord.recordType,
-                                        )}
-                                      </td>
+                      <td>
+                        {testRecordTypeLabels[testRecord.recordType]}
+                      </td>
 
-                                      <td className="issue-asset-cell">
-                                        {testRecord.assetTag ? (
-                                          <>
-                                            <strong className="asset-tag">
-                                              {
-                                                testRecord.assetTag
-                                              }
-                                            </strong>
+                      <td className="issue-asset-cell">
+                        {testRecord.assetTag ? (
+                          <>
+                            <strong className="asset-tag">
+                              {
+                                testRecord.assetTag
+                              }
+                            </strong>
 
-                                            {testRecord.assetName
-                                              ? ` - ${testRecord.assetName}`
-                                              : ""}
-                                          </>
-                                        ) : (
-                                          "-"
-                                        )}
-                                      </td>
+                            {testRecord.assetName
+                              ? ` - ${testRecord.assetName}`
+                              : ""}
+                          </>
+                        ) : (
+                          "-"
+                        )}
+                      </td>
 
-                                      <td className="numeric-column issue-date-cell">
-                                        {
-                                          testRecord.completedItemCount
-                                        }{" "}
-                                        of{" "}
-                                        {
-                                          testRecord.totalItemCount
-                                        }
-                                      </td>
+                      <td className="numeric-column issue-date-cell">
+                        {
+                          testRecord.completedItemCount
+                        }{" "}
+                        of{" "}
+                        {
+                          testRecord.totalItemCount
+                        }
+                      </td>
 
-                                      <td className="status-cell issue-status-cell">
-                                        <span
-                                          className={`status-badge ${testRecord.status}`}
-                                        >
-                                          {formatTestRecordStatus(
-                                            testRecord.status,
-                                          )}
-                                        </span>
-                                      </td>
+                      <td className="status-cell issue-status-cell">
+                        <span
+                          className={`status-badge ${testRecord.status}`}
+                        >
+                          {testRecordStatusLabels[testRecord.status]}
+                        </span>
+                      </td>
 
-                                      <td className="project-updated-cell issue-date-cell">
-                                        {new Date(
-                                          testRecord.updatedAt,
-                                        ).toLocaleDateString(
-                                          "en-CA",
-                                        )}
-                                      </td>
+                      <td className="project-updated-cell issue-date-cell">
+                        {formatDate(testRecord.updatedAt)}
+                      </td>
 
-                                      <td className="table-action-cell">
-                                        <div className="project-row-actions">
-                                          <button
-                                            className="row-action-button"
-                                            type="button"
-                                            disabled={
-                                              testRecord.signedOffAt !== null
-                                            }
-                                            title={
-                                              testRecord.signedOffAt
-                                                ? "Reopen the signed record before editing it."
-                                                : undefined
-                                            }
-                                            onClick={() =>
-                                              handleEditTestRecord(
-                                                testRecord,
-                                              )
-                                            }
-                                          >
-                                            Edit
-                                          </button>
+                      <td className="table-action-cell">
+                        <div className="project-row-actions">
+                          <button
+                            className="row-action-button"
+                            type="button"
+                            disabled={
+                              testRecord.signedOffAt !== null
+                            }
+                            title={
+                              testRecord.signedOffAt
+                                ? "Reopen the signed record before editing it."
+                                : undefined
+                            }
+                            onClick={() =>
+                              handleEditTestRecord(
+                                testRecord,
+                              )
+                            }
+                          >
+                            Edit
+                          </button>
 
-                                          <ActionMenu
-                                            ariaLabel={`More actions for ${testRecord.title}`}
-                                            isOpen={
-                                              openMenuTestRecordId ===
-                                              testRecord.id
-                                            }
-                                            onOpenChange={(isOpen) =>
-                                              setOpenMenuTestRecordId(
-                                                isOpen ? testRecord.id : null,
-                                              )
-                                            }
-                                          >
-                                            <button
-                                              className="project-menu-item danger"
-                                              type="button"
-                                              role="menuitem"
-                                              disabled={
-                                                testRecord.signedOffAt !== null ||
-                                                testRecord.revisionCount > 0
-                                              }
-                                              title={
-                                                testRecord.signedOffAt !== null ||
-                                                testRecord.revisionCount > 0
-                                                  ? "Signed or revised records cannot be deleted."
-                                                  : undefined
-                                              }
-                                              onClick={() =>
-                                                handleRequestDeleteTestRecord(
-                                                  testRecord,
-                                                )
-                                              }
-                                            >
-                                              Delete record
-                                            </button>
-                                          </ActionMenu>
-                                        </div>
-                                      </td>
-                                    </ClickableTableRow>
-                                  ),
-                                )}
+                          <ActionMenu
+                            ariaLabel={`More actions for ${testRecord.title}`}
+                            isOpen={
+                              openMenuTestRecordId ===
+                              testRecord.id
+                            }
+                            onOpenChange={(isOpen) =>
+                              setOpenMenuTestRecordId(
+                                isOpen ? testRecord.id : null,
+                              )
+                            }
+                          >
+                            <button
+                              className="project-menu-item danger"
+                              type="button"
+                              role="menuitem"
+                              disabled={
+                                testRecord.signedOffAt !== null ||
+                                testRecord.revisionCount > 0
+                              }
+                              title={
+                                testRecord.signedOffAt !== null ||
+                                testRecord.revisionCount > 0
+                                  ? "Signed or revised records cannot be deleted."
+                                  : undefined
+                              }
+                              onClick={() =>
+                                handleRequestDeleteTestRecord(
+                                  testRecord,
+                                )
+                              }
+                            >
+                              Delete record
+                            </button>
+                          </ActionMenu>
+                        </div>
+                      </td>
+                    </ClickableTableRow>
+                  ),
+                )}
               </>
             }
           />

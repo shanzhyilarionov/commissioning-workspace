@@ -12,6 +12,7 @@ import type {
   StructureReadinessSummary,
 } from "../types/readiness";
 import type { CommissioningStage } from "../types/system";
+import { toTitleCaseLabel } from "../services/format";
 
 interface StructureRow {
   id: string;
@@ -89,13 +90,6 @@ const nextStage: Record<CommissioningStage, CommissioningStage | null> = {
 
 function scopeColumn(kind: StructureKind): "system_id" | "subsystem_id" {
   return kind === "system" ? "system_id" : "subsystem_id";
-}
-
-function formatStatus(value: string): string {
-  return value
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
 }
 
 function parseBlockers(value: string): ReadinessBlocker[] {
@@ -253,7 +247,7 @@ async function getReadinessBlockers(
       id: `asset-${row.id}`,
       type: "incomplete_asset",
       title: `${row.tag} - ${row.name}`,
-      detail: `Asset is ${formatStatus(row.status).toLowerCase()}.`,
+      detail: `Asset is ${toTitleCaseLabel(row.status).toLowerCase()}.`,
       status: row.status,
       destinationPage: "Assets",
       attentionType: "incomplete_asset",
@@ -281,7 +275,7 @@ async function getReadinessBlockers(
       id: `test-record-${row.id}`,
       type: "unsigned_test_record",
       title: row.title,
-      detail: `${row.asset_tag ? `${row.asset_tag} · ` : ""}${formatStatus(row.record_type)} is not signed off.`,
+      detail: `${row.asset_tag ? `${row.asset_tag} · ` : ""}${toTitleCaseLabel(row.record_type)} is not signed off.`,
       status: "pending",
       destinationPage: "Checklists & Tests",
       attentionType: "unsigned_test_record",
@@ -307,7 +301,7 @@ async function getReadinessBlockers(
       id: `document-${row.id}`,
       type: "required_document",
       title: row.title,
-      detail: `${row.asset_tag ? `${row.asset_tag} · ` : ""}Required document is ${formatStatus(row.status).toLowerCase()}.`,
+      detail: `${row.asset_tag ? `${row.asset_tag} · ` : ""}Required document is ${toTitleCaseLabel(row.status).toLowerCase()}.`,
       status: row.status,
       destinationPage: "Documents",
       attentionType: "required_document",

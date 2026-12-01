@@ -1,20 +1,16 @@
-import { createRequire } from "node:module";
-import initSqlJs, { type Database } from "sql.js";
+import type { Database } from "sql.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestDatabase } from "../testing/sqlite";
 
 const mocks = vi.hoisted(() => ({ getDatabase: vi.fn() }));
 vi.mock("../services/database", () => ({ getDatabase: mocks.getDatabase }));
 
 import { listWorkspaceDeliverables } from "./workspaceDeliverableRepository";
 
-const require = createRequire(import.meta.url);
 let database: Database;
 
 beforeEach(async () => {
-  const SQL = await initSqlJs({
-    locateFile: () => require.resolve("sql.js/dist/sql-wasm.wasm"),
-  });
-  database = new SQL.Database();
+  database = await createTestDatabase();
   database.run(`
     CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT, status TEXT);
     CREATE TABLE assets (

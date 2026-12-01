@@ -9,6 +9,7 @@ import type {
   TestItemInput,
   TestItemResult,
 } from "../types/testRecord";
+import { getErrorMessage } from "../services/errors";
 
 interface TestItemModalProps {
   isOpen: boolean;
@@ -114,9 +115,7 @@ function TestItemModal({
       });
     } catch (error) {
       setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Failed to save the checklist item.",
+        getErrorMessage(error, "Failed to save the checklist item."),
       );
     } finally {
       setIsSubmitting(false);

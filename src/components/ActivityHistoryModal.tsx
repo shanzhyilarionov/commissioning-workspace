@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { listAllAuditEvents } from "../repositories/auditRepository";
 import { saveAuditHistoryCsv } from "../services/auditExportService";
-import type { AuditEntityType, AuditEvent } from "../types/audit";
+import {
+  auditEntityLabels,
+  type AuditEntityType,
+  type AuditEvent,
+} from "../types/audit";
 import AuditEventDetailModal from "./AuditEventDetailModal";
 import ListToolbar from "./ListToolbar";
 import FilterSelect from "./FilterSelect";
+import { formatDateTime, toTitleCaseLabel } from "../services/format";
+import { getErrorMessage } from "../services/errors";
 
 interface ActivityHistoryModalProps {
   isOpen: boolean;
@@ -15,41 +21,6 @@ interface ActivityHistoryModalProps {
 }
 
 type ActivityEntityFilter = "all" | AuditEntityType;
-
-function formatAction(action: string): string {
-  return action
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
-
-function formatEntity(type: AuditEntityType): string {
-  switch (type) {
-    case "project":
-      return "Project";
-    case "system":
-      return "System";
-    case "subsystem":
-      return "Subsystem";
-    case "asset":
-      return "Asset";
-    case "issue":
-      return "Issue";
-    case "test_record":
-      return "Test record";
-    case "test_item":
-      return "Test item";
-    case "document":
-      return "Document";
-    case "turnover_package":
-      return "Turnover package";
-  }
-}
-
-function formatDateTime(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-}
 
 function ActivityHistoryModal({
   isOpen,
@@ -92,9 +63,7 @@ function ActivityHistoryModal({
         if (!cancelled) {
           setEvents([]);
           setLoadError(
-            error instanceof Error
-              ? error.message
-              : "Failed to load the activity history.",
+            getErrorMessage(error, "Failed to load the activity history."),
           );
         }
       } finally {
@@ -142,8 +111,8 @@ function ActivityHistoryModal({
           event.entityLabel,
           event.actor,
           event.reason,
-          formatEntity(event.entityType),
-          formatAction(event.action),
+          auditEntityLabels[event.entityType],
+          toTitleCaseLabel(event.action),
         ]
           .join(" ")
           .toLowerCase()
@@ -162,7 +131,7 @@ function ActivityHistoryModal({
     () =>
       Array.from(new Set(events.map((event) => event.entityType))).sort(
         (left, right) =>
-          formatEntity(left).localeCompare(formatEntity(right)),
+          auditEntityLabels[left].localeCompare(auditEntityLabels[right]),
       ),
     [events],
   );
@@ -171,7 +140,7 @@ function ActivityHistoryModal({
     () =>
       Array.from(new Set(events.map((event) => event.action))).sort(
         (left, right) =>
-          formatAction(left).localeCompare(formatAction(right)),
+          toTitleCaseLabel(left).localeCompare(toTitleCaseLabel(right)),
       ),
     [events],
   );
@@ -203,9 +172,7 @@ function ActivityHistoryModal({
       }
     } catch (error) {
       setExportError(
-        error instanceof Error
-          ? error.message
-          : "Failed to export the audit history.",
+        getErrorMessage(error, "Failed to export the audit history."),
       );
     } finally {
       setIsExporting(false);
@@ -277,7 +244,7 @@ function ActivityHistoryModal({
               <option value="all">All record types</option>
               {entityTypeOptions.map((entityType) => (
                 <option key={entityType} value={entityType}>
-                  {formatEntity(entityType)}
+                  {auditEntityLabels[entityType]}
                 </option>
               ))}
             </FilterSelect>
@@ -296,7 +263,7 @@ function ActivityHistoryModal({
               <option value="all">All actions</option>
               {actionOptions.map((action) => (
                 <option key={action} value={action}>
-                  {formatAction(action)}
+                  {toTitleCaseLabel(action)}
                 </option>
               ))}
             </FilterSelect>
@@ -351,7 +318,7 @@ function ActivityHistoryModal({
                     <small>
                       {event.actor || "Unknown operator"}
                       {" · "}
-                      {event.reason || formatAction(event.action)}
+                      {event.reason || toTitleCaseLabel(event.action)}
                     </small>
                   </span>
                   <time dateTime={event.createdAt}>

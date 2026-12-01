@@ -5,6 +5,14 @@ export type CommissioningStage =
   | "commissioned"
   | "handed_over";
 
+export const commissioningStageLabels: Record<CommissioningStage, string> = {
+  not_started: "Not started",
+  in_progress: "In progress",
+  ready: "Ready",
+  commissioned: "Commissioned",
+  handed_over: "Handed over",
+};
+
 export interface CommissioningSystem {
   id: string;
   projectId: string;

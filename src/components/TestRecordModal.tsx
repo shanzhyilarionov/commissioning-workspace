@@ -10,6 +10,7 @@ import type {
   TestRecordInput,
   TestRecordType,
 } from "../types/testRecord";
+import { getErrorMessage } from "../services/errors";
 
 interface TestRecordModalProps {
   isOpen: boolean;
@@ -102,9 +103,7 @@ function TestRecordModal({
       });
     } catch (error) {
       setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Failed to save the checklist or test.",
+        getErrorMessage(error, "Failed to save the checklist or test."),
       );
     } finally {
       setIsSubmitting(false);

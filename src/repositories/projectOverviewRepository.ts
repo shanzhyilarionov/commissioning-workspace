@@ -1,5 +1,7 @@
+import { isClosedOutAuditEvent } from "../services/auditEventDetails";
 import { getDatabase } from "../services/database";
-import { toLocalDateString } from "../services/localDate";
+import { percentOf, toLocalDateString } from "../services/format";
+import { toNumber } from "./queryValues";
 import { listStructureReadinessSummaries } from "./readinessRepository";
 import type {
   AttentionItemType,
@@ -74,65 +76,6 @@ interface ProjectAttentionItemRow {
 interface ProjectActivityEventRow {
   action: string;
   details_json: string;
-}
-
-function toNumber(value: number | null | undefined): number {
-  return Number(value ?? 0);
-}
-
-function parseDetails(value: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    return parsed && typeof parsed === "object"
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-function readNestedValue(
-  value: Record<string, unknown>,
-  objectKey: string,
-  fieldKey: string,
-): string {
-  const nestedValue = value[objectKey];
-
-  if (!nestedValue || typeof nestedValue !== "object") {
-    return "";
-  }
-
-  const fieldValue = (nestedValue as Record<string, unknown>)[
-    fieldKey
-  ];
-
-  return typeof fieldValue === "string" ? fieldValue : "";
-}
-
-function isClosedOutEvent(event: ProjectActivityEventRow): boolean {
-  if (event.action === "signed" || event.action === "finalized") {
-    return true;
-  }
-
-  const details = parseDetails(event.details_json);
-
-  if (event.action === "status_changed") {
-    const status =
-      readNestedValue(details, "after", "status") ||
-      (typeof details.afterStatus === "string"
-        ? details.afterStatus
-        : "");
-
-    return ["completed", "resolved", "closed"].includes(status);
-  }
-
-  if (event.action === "result_changed") {
-    return ["pass", "not_applicable"].includes(
-      readNestedValue(details, "after", "result"),
-    );
-  }
-
-  return false;
 }
 
 function mapAttentionItem(
@@ -748,8 +691,8 @@ export async function getProjectOverview(
   const recentActivityCreated = activityRows.filter(
     (event) => event.action === "created",
   ).length;
-  const recentActivityClosedOut = activityRows.filter(
-    isClosedOutEvent,
+  const recentActivityClosedOut = activityRows.filter((event) =>
+    isClosedOutAuditEvent(event.action, event.details_json),
   ).length;
   const blockedSystemCount = readinessSummaries.filter(
     (summary) =>
@@ -798,10 +741,7 @@ export async function getProjectOverview(
       failed: toNumber(row.test_item_failed),
       notApplicable: toNumber(row.test_item_not_applicable),
       completed: testItemCompleted,
-      completionPercent:
-        testItemTotal === 0
-          ? 0
-          : Math.round((testItemCompleted / testItemTotal) * 100),
+      completionPercent: percentOf(testItemCompleted, testItemTotal),
     },
     issues: {
       total: toNumber(row.issue_total),

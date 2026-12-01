@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import type { CreateProjectInput } from "../types/project";
+import { getErrorMessage } from "../services/errors";
 
 interface CreateProjectModalProps {
   isOpen: boolean;
@@ -65,9 +66,7 @@ function CreateProjectModal({
       setNameError("");
     } catch (error) {
       setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Failed to create the project.",
+        getErrorMessage(error, "Failed to create the project."),
       );
     } finally {
       setIsSubmitting(false);

@@ -6,6 +6,7 @@ import ImmediateAttentionPanel, {
 } from "../components/ImmediateAttentionPanel";
 import PieChart, { type PieChartSegment } from "../components/PieChart";
 import { progressWidthStyle } from "../styles/layout/progress";
+import { percentOf } from "../services/format";
 import { useWeeklyActivityChartLayout } from "../styles/layout/useWeeklyActivityChartLayout";
 import { getWorkspaceAnalytics } from "../repositories/workspaceAnalyticsRepository";
 import type { ContinueWorkingItem } from "../services/continueWorkingService";
@@ -16,6 +17,7 @@ import type {
   WorkspaceDailyActivity,
   WorkspaceProjectPerformance,
 } from "../types/workspaceAnalytics";
+import { getErrorMessage } from "../services/errors";
 
 interface HomePageProps {
   currentOperatorName: string;
@@ -492,36 +494,20 @@ function AnalyticsContent({
   onOpenDeliverables: (kind: WorkspaceDeliverableKind) => void;
   onOpenMetric: (kind: WorkspaceMetricKind, filter?: string) => void;
 }) {
-  const assetCompletionPercent =
-    analytics.assets.total === 0
-      ? 0
-      : Math.round(
-          (analytics.assets.completed / analytics.assets.total) * 100,
-        );
-  const requiredDocumentPercent =
-    analytics.deliverables.requiredDocumentsTotal === 0
-      ? 0
-      : Math.round(
-          (analytics.deliverables.requiredDocumentsApproved /
-            analytics.deliverables.requiredDocumentsTotal) *
-            100,
-        );
-  const signedRecordPercent =
-    analytics.deliverables.testRecordsTotal === 0
-      ? 0
-      : Math.round(
-          (analytics.deliverables.testRecordsSigned /
-            analytics.deliverables.testRecordsTotal) *
-            100,
-        );
-  const handoverScopePercent =
-    analytics.deliverables.handoverSubsystemsTotal === 0
-      ? 0
-      : Math.round(
-          (analytics.deliverables.handoverSubsystemsComplete /
-            analytics.deliverables.handoverSubsystemsTotal) *
-            100,
-        );
+  const { assets, deliverables } = analytics;
+  const assetCompletionPercent = percentOf(assets.completed, assets.total);
+  const requiredDocumentPercent = percentOf(
+    deliverables.requiredDocumentsApproved,
+    deliverables.requiredDocumentsTotal,
+  );
+  const signedRecordPercent = percentOf(
+    deliverables.testRecordsSigned,
+    deliverables.testRecordsTotal,
+  );
+  const handoverScopePercent = percentOf(
+    deliverables.handoverSubsystemsComplete,
+    deliverables.handoverSubsystemsTotal,
+  );
   const readinessRows: {
     kind: WorkspaceDeliverableKind;
     label: string;
@@ -845,9 +831,7 @@ export default function HomePage({
       } catch (error) {
         if (!cancelled) {
           setAnalyticsError(
-            error instanceof Error
-              ? error.message
-              : "Failed to load workspace analytics.",
+            getErrorMessage(error, "Failed to load workspace analytics."),
           );
         }
       }

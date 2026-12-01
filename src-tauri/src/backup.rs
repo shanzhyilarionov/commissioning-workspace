@@ -1,37 +1,32 @@
+//! Whole-workspace backups (`.cwb`): creation, automatic scheduling,
+//! inspection, restore, and clearing the workspace behind a safety backup.
+
+use crate::archive::{self, ArchiveReader, ArchiveSource, ManifestFile};
+use crate::database::{create_consistent_database_copy, validate_database};
+use crate::migrations::CURRENT_SCHEMA_VERSION;
+use crate::storage::{
+    application_data_dir, database_path, ensure_outside_project_storage, has_extension,
+    managed_document_directory, project_storage_root, remove_directory_with_rollback,
+    validate_storage_id, DATABASE_FILE_NAME, PROJECTS_DIRECTORY_NAME,
+};
 use chrono::{DateTime, Utc};
-use rusqlite::{backup::Backup, Connection, OpenFlags};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-use std::fs::{self, File};
-use std::io::{self, BufReader, BufWriter, Read, Seek, Write};
+use std::cmp::Reverse;
+use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
 use tempfile::TempDir;
 use walkdir::WalkDir;
-use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
+const NOUN: &str = "backup";
+const BACKUP_FORMAT: &str = "commissioning-workspace-backup";
 const BACKUP_FORMAT_VERSION: u32 = 1;
-pub(crate) const CURRENT_SCHEMA_VERSION: u32 = 12;
+const BACKUP_EXTENSION: &str = "cwb";
 const DATABASE_ENTRY: &str = "data/commissioning-workspace.db";
 const DOCUMENTS_PREFIX: &str = "data/projects";
-const MANIFEST_ENTRY: &str = "manifest.json";
-const MAX_MANIFEST_SIZE: u64 = 2 * 1024 * 1024;
-const MAX_ENTRY_COUNT: usize = 100_000;
-const MAX_UNCOMPRESSED_SIZE: u64 = 20 * 1024 * 1024 * 1024;
-const REQUIRED_TABLES: [&str; 10] = [
-    "projects",
-    "assets",
-    "issues",
-    "test_records",
-    "test_items",
-    "project_documents",
-    "systems",
-    "subsystems",
-    "readiness_stage_records",
-    "turnover_packages",
-];
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,15 +37,7 @@ struct BackupManifest {
     created_at: String,
     schema_version: u32,
     database_path: String,
-    files: Vec<BackupManifestFile>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct BackupManifestFile {
-    path: String,
-    size: u64,
-    sha256: String,
+    files: Vec<ManifestFile>,
 }
 
 #[derive(Debug, Serialize)]
@@ -101,53 +88,6 @@ struct ValidatedBackup {
     total_bytes: u64,
 }
 
-struct StagedWorkspaceDocuments {
-    temporary_directory: TempDir,
-    staged_path: PathBuf,
-    original_path: PathBuf,
-}
-
-impl StagedWorkspaceDocuments {
-    fn restore(self) -> Result<(), String> {
-        if self.original_path.exists() {
-            let recovery_path = self.temporary_directory.keep();
-            return Err(format!(
-                "The workspace database was not changed, but managed documents could not be restored because the original path already exists. The documents were preserved at {}.",
-                recovery_path.display()
-            ));
-        }
-
-        if let Err(error) = fs::rename(&self.staged_path, &self.original_path) {
-            let recovery_path = self.temporary_directory.keep();
-            return Err(format!(
-                "The workspace database was not changed, but managed documents could not be restored: {error}. The documents were preserved at {}.",
-                recovery_path.display()
-            ));
-        }
-
-        let _ = self.temporary_directory.close();
-        Ok(())
-    }
-
-    fn discard(self) {
-        let _ = self.temporary_directory.close();
-    }
-}
-
-fn application_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_data_dir()
-        .map_err(|error| format!("Failed to resolve the application data directory: {error}"))
-}
-
-pub(crate) fn database_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(application_data_dir(app)?.join("commissioning-workspace.db"))
-}
-
-pub(crate) fn project_storage_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(application_data_dir(app)?.join("projects"))
-}
-
 fn backup_storage_root(
     app: &tauri::AppHandle,
     configured_root: Option<&str>,
@@ -169,17 +109,11 @@ fn backup_storage_root(
     let directory = fs::canonicalize(&directory)
         .map_err(|error| format!("Failed to resolve the backup directory: {error}"))?;
 
-    let projects_root = project_storage_root(app)?;
-    if projects_root.exists() {
-        let projects_root = fs::canonicalize(&projects_root)
-            .map_err(|error| format!("Failed to resolve managed document storage: {error}"))?;
-        if directory.starts_with(projects_root) {
-            return Err(
-                "The backup location cannot be inside managed project document storage."
-                    .to_string(),
-            );
-        }
-    }
+    ensure_outside_project_storage(
+        &project_storage_root(app)?,
+        &directory,
+        "The backup location cannot be inside managed project document storage.",
+    )?;
 
     tempfile::Builder::new()
         .prefix(".commissioning-workspace-write-test-")
@@ -187,67 +121,6 @@ fn backup_storage_root(
         .map_err(|error| format!("The backup location is not writable: {error}"))?;
 
     Ok(directory)
-}
-
-fn schema_version(connection: &Connection) -> Result<u32, String> {
-    let version: i64 = connection
-        .query_row(
-            "SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations WHERE success = 1",
-            [],
-            |row| row.get(0),
-        )
-        .map_err(|error| format!("Failed to read the database schema version: {error}"))?;
-
-    u32::try_from(version).map_err(|_| "The database schema version is invalid.".to_string())
-}
-
-fn open_read_only_database(path: &Path) -> Result<Connection, String> {
-    Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .map_err(|error| format!("Failed to open the workspace database: {error}"))
-}
-
-pub(crate) fn create_consistent_database_copy(
-    source: &Path,
-    destination: &Path,
-) -> Result<u32, String> {
-    let source_connection = open_read_only_database(source)?;
-    let schema_version = schema_version(&source_connection)?;
-    let mut destination_connection = Connection::open(destination)
-        .map_err(|error| format!("Failed to create the backup database: {error}"))?;
-    let backup = Backup::new(&source_connection, &mut destination_connection)
-        .map_err(|error| format!("Failed to initialize the database backup: {error}"))?;
-    backup
-        .run_to_completion(256, std::time::Duration::from_millis(5), None)
-        .map_err(|error| format!("Failed to copy the workspace database: {error}"))?;
-    drop(backup);
-    destination_connection
-        .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
-        .map_err(|error| format!("Failed to finalize the backup database: {error}"))?;
-
-    Ok(schema_version)
-}
-
-fn sha256_file(path: &Path) -> Result<String, String> {
-    let file =
-        File::open(path).map_err(|error| format!("Failed to read {}: {error}", path.display()))?;
-    let mut reader = BufReader::new(file);
-    let mut hasher = Sha256::new();
-    let mut buffer = [0_u8; 64 * 1024];
-
-    loop {
-        let bytes_read = reader
-            .read(&mut buffer)
-            .map_err(|error| format!("Failed to read {}: {error}", path.display()))?;
-        if bytes_read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..bytes_read]);
-    }
-
-    Ok(format!("{:x}", hasher.finalize()))
 }
 
 fn normalized_relative_path(path: &Path) -> Result<String, String> {
@@ -302,96 +175,18 @@ fn collect_backup_files(
 }
 
 fn build_manifest(
-    files: &[(String, PathBuf)],
+    sources: &[ArchiveSource],
     schema_version: u32,
 ) -> Result<BackupManifest, String> {
-    let mut manifest_files = Vec::with_capacity(files.len());
-
-    for (archive_path, source_path) in files {
-        let metadata = fs::metadata(source_path)
-            .map_err(|error| format!("Failed to inspect {}: {error}", source_path.display()))?;
-        manifest_files.push(BackupManifestFile {
-            path: archive_path.clone(),
-            size: metadata.len(),
-            sha256: sha256_file(source_path)?,
-        });
-    }
-
     Ok(BackupManifest {
-        format: "commissioning-workspace-backup".to_string(),
+        format: BACKUP_FORMAT.to_string(),
         format_version: BACKUP_FORMAT_VERSION,
         application_version: env!("CARGO_PKG_VERSION").to_string(),
         created_at: Utc::now().to_rfc3339(),
         schema_version,
         database_path: DATABASE_ENTRY.to_string(),
-        files: manifest_files,
+        files: archive::describe_files(sources)?,
     })
-}
-
-fn write_backup_archive(
-    output_path: &Path,
-    manifest: &BackupManifest,
-    files: &[(String, PathBuf)],
-) -> Result<(), String> {
-    let parent = output_path
-        .parent()
-        .ok_or_else(|| "The backup destination is invalid.".to_string())?;
-    fs::create_dir_all(parent)
-        .map_err(|error| format!("Failed to create the backup destination: {error}"))?;
-
-    let temporary = tempfile::Builder::new()
-        .prefix("commissioning-workspace-backup-")
-        .suffix(".tmp")
-        .tempfile_in(parent)
-        .map_err(|error| format!("Failed to create the temporary backup file: {error}"))?;
-    let file = temporary
-        .as_file()
-        .try_clone()
-        .map_err(|error| format!("Failed to prepare the temporary backup file: {error}"))?;
-    let mut archive = ZipWriter::new(BufWriter::new(file));
-    let options = SimpleFileOptions::default()
-        .compression_method(CompressionMethod::Deflated)
-        .unix_permissions(0o600);
-
-    archive
-        .start_file(MANIFEST_ENTRY, options)
-        .map_err(|error| format!("Failed to write the backup manifest: {error}"))?;
-    serde_json::to_writer_pretty(&mut archive, manifest)
-        .map_err(|error| format!("Failed to serialize the backup manifest: {error}"))?;
-
-    for (archive_path, source_path) in files {
-        archive
-            .start_file(archive_path, options)
-            .map_err(|error| format!("Failed to add {archive_path} to the backup: {error}"))?;
-        let mut source = BufReader::new(
-            File::open(source_path)
-                .map_err(|error| format!("Failed to read {}: {error}", source_path.display()))?,
-        );
-        io::copy(&mut source, &mut archive)
-            .map_err(|error| format!("Failed to copy {archive_path} into the backup: {error}"))?;
-    }
-
-    let mut output = archive
-        .finish()
-        .map_err(|error| format!("Failed to finalize the workspace backup: {error}"))?;
-    output
-        .flush()
-        .map_err(|error| format!("Failed to flush the workspace backup: {error}"))?;
-    output
-        .get_ref()
-        .sync_all()
-        .map_err(|error| format!("Failed to persist the workspace backup: {error}"))?;
-    drop(output);
-
-    if output_path.exists() {
-        fs::remove_file(output_path)
-            .map_err(|error| format!("Failed to replace the existing backup: {error}"))?;
-    }
-    temporary
-        .persist(output_path)
-        .map_err(|error| format!("Failed to publish the workspace backup: {}", error.error))?;
-
-    Ok(())
 }
 
 fn create_backup_at(
@@ -405,15 +200,13 @@ fn create_backup_at(
 
     let temporary_directory = TempDir::new()
         .map_err(|error| format!("Failed to create backup working storage: {error}"))?;
-    let database_copy = temporary_directory
-        .path()
-        .join("commissioning-workspace.db");
+    let database_copy = temporary_directory.path().join(DATABASE_FILE_NAME);
     let schema_version = create_consistent_database_copy(&database, &database_copy)?;
-    let files = collect_backup_files(&database_copy, &project_storage_root(app)?)?;
-    let manifest = build_manifest(&files, schema_version)?;
+    let sources = collect_backup_files(&database_copy, &project_storage_root(app)?)?;
+    let manifest = build_manifest(&sources, schema_version)?;
     let file_count = manifest.files.len();
     let total_bytes = manifest.files.iter().map(|file| file.size).sum();
-    write_backup_archive(output_path, &manifest, &files)?;
+    archive::write_archive(output_path, &manifest, &sources, NOUN)?;
 
     Ok(WorkspaceBackupSummary {
         path: output_path.to_string_lossy().into_owned(),
@@ -425,40 +218,8 @@ fn create_backup_at(
     })
 }
 
-fn validate_archive_entry_name(name: &str) -> Result<(), String> {
-    if name.is_empty() || name.starts_with('/') || name.starts_with('\\') || name.contains('\\') {
-        return Err(format!("The backup contains an unsafe path: {name}"));
-    }
-
-    let path = Path::new(name);
-    if path
-        .components()
-        .any(|component| !matches!(component, Component::Normal(_)))
-    {
-        return Err(format!("The backup contains an unsafe path: {name}"));
-    }
-
-    Ok(())
-}
-
-fn read_manifest<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<BackupManifest, String> {
-    let mut entry = archive.by_name(MANIFEST_ENTRY).map_err(|_| {
-        "The selected file is not a valid Commissioning Workspace backup.".to_string()
-    })?;
-    if entry.size() > MAX_MANIFEST_SIZE {
-        return Err("The backup manifest is unexpectedly large.".to_string());
-    }
-
-    let mut bytes = Vec::with_capacity(entry.size() as usize);
-    entry
-        .read_to_end(&mut bytes)
-        .map_err(|error| format!("Failed to read the backup manifest: {error}"))?;
-    serde_json::from_slice(&bytes)
-        .map_err(|error| format!("The backup manifest is invalid: {error}"))
-}
-
 fn validate_manifest(manifest: &BackupManifest) -> Result<(), String> {
-    if manifest.format != "commissioning-workspace-backup" {
+    if manifest.format != BACKUP_FORMAT {
         return Err("The selected file is not a Commissioning Workspace backup.".to_string());
     }
     if manifest.format_version != BACKUP_FORMAT_VERSION {
@@ -478,141 +239,31 @@ fn validate_manifest(manifest: &BackupManifest) -> Result<(), String> {
         return Err("The backup does not contain the workspace database.".to_string());
     }
 
-    let mut paths = std::collections::HashSet::new();
-    for file in &manifest.files {
-        validate_archive_entry_name(&file.path)?;
-        if file.path != DATABASE_ENTRY && !file.path.starts_with(&format!("{DOCUMENTS_PREFIX}/")) {
-            return Err(format!(
-                "The backup contains an unsupported file: {}",
-                file.path
-            ));
-        }
-        if !paths.insert(file.path.as_str()) {
-            return Err(format!(
-                "The backup manifest contains a duplicate path: {}",
-                file.path
-            ));
-        }
-        if file.sha256.len() != 64
-            || !file
-                .sha256
-                .chars()
-                .all(|character| character.is_ascii_hexdigit())
-        {
-            return Err(format!("The checksum for {} is invalid.", file.path));
-        }
-    }
-
-    Ok(())
-}
-
-fn validate_backup(path: &Path) -> Result<ValidatedBackup, String> {
-    let file =
-        File::open(path).map_err(|error| format!("Failed to open the selected backup: {error}"))?;
-    let mut archive = ZipArchive::new(BufReader::new(file))
-        .map_err(|error| format!("The selected backup cannot be read: {error}"))?;
-    if archive.len() > MAX_ENTRY_COUNT {
-        return Err("The backup contains too many files.".to_string());
-    }
-
-    let manifest = read_manifest(&mut archive)?;
-    validate_manifest(&manifest)?;
-    if archive.len() != manifest.files.len() + 1 {
-        return Err("The backup contents do not match its manifest.".to_string());
-    }
-
-    let total_bytes = manifest.files.iter().try_fold(0_u64, |total, file| {
-        total
-            .checked_add(file.size)
-            .ok_or_else(|| "The backup size is invalid.".to_string())
-    })?;
-    if total_bytes > MAX_UNCOMPRESSED_SIZE {
-        return Err("The backup is larger than the supported restore limit.".to_string());
-    }
-
-    for expected in &manifest.files {
-        let mut entry = archive
-            .by_name(&expected.path)
-            .map_err(|_| format!("The backup is missing {}.", expected.path))?;
-        if entry.is_dir() || entry.size() != expected.size {
-            return Err(format!(
-                "The backup entry {} has an invalid size.",
-                expected.path
-            ));
-        }
-
-        let mut hasher = Sha256::new();
-        let mut size = 0_u64;
-        let mut buffer = [0_u8; 64 * 1024];
-        loop {
-            let bytes_read = entry
-                .read(&mut buffer)
-                .map_err(|error| format!("Failed to verify {}: {error}", expected.path))?;
-            if bytes_read == 0 {
-                break;
-            }
-            size += bytes_read as u64;
-            if size > expected.size {
-                return Err(format!(
-                    "The backup entry {} exceeds its declared size.",
-                    expected.path
-                ));
-            }
-            hasher.update(&buffer[..bytes_read]);
-        }
-
-        let checksum = format!("{:x}", hasher.finalize());
-        if checksum != expected.sha256.to_ascii_lowercase() {
-            return Err(format!(
-                "The backup entry {} failed checksum validation.",
-                expected.path
-            ));
-        }
-    }
-
-    Ok(ValidatedBackup {
-        file_count: manifest.files.len(),
-        total_bytes,
-        manifest,
+    let documents_prefix = format!("{DOCUMENTS_PREFIX}/");
+    archive::validate_manifest_files(&manifest.files, NOUN, |path| {
+        path == DATABASE_ENTRY || path.starts_with(&documents_prefix)
     })
 }
 
-pub(crate) fn validate_database(path: &Path) -> Result<(), String> {
-    let connection = open_read_only_database(path)?;
-    let integrity: String = connection
-        .query_row("PRAGMA quick_check", [], |row| row.get(0))
-        .map_err(|error| format!("Failed to validate the restored database: {error}"))?;
-    if integrity != "ok" {
-        return Err(format!(
-            "The restored database failed its integrity check: {integrity}"
-        ));
-    }
+/// Opens a backup and verifies its manifest and every file checksum.
+fn open_validated_backup(path: &Path) -> Result<(ArchiveReader, ValidatedBackup), String> {
+    let mut reader = archive::open_archive(path, NOUN)?;
+    let manifest: BackupManifest = archive::read_manifest(&mut reader, NOUN)?;
+    validate_manifest(&manifest)?;
+    let total_bytes = archive::verify_contents(&mut reader, &manifest.files, NOUN)?;
 
-    for table in REQUIRED_TABLES {
-        let exists: i64 = connection
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
-                [table],
-                |row| row.get(0),
-            )
-            .map_err(|error| format!("Failed to inspect the restored database: {error}"))?;
-        if exists != 1 {
-            return Err(format!(
-                "The restored database is missing the {table} table."
-            ));
-        }
-    }
+    Ok((
+        reader,
+        ValidatedBackup {
+            file_count: manifest.files.len(),
+            total_bytes,
+            manifest,
+        },
+    ))
+}
 
-    let foreign_key_error_count: i64 = connection
-        .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {
-            row.get(0)
-        })
-        .map_err(|error| format!("Failed to validate restored relationships: {error}"))?;
-    if foreign_key_error_count != 0 {
-        return Err("The restored database contains invalid relationships.".to_string());
-    }
-
-    Ok(())
+fn validate_backup(path: &Path) -> Result<ValidatedBackup, String> {
+    open_validated_backup(path).map(|(_, validated)| validated)
 }
 
 fn rebase_document_paths(database_path: &Path, projects_root: &Path) -> Result<(), String> {
@@ -635,8 +286,8 @@ fn rebase_document_paths(database_path: &Path, projects_root: &Path) -> Result<(
     drop(statement);
 
     for (document_id, project_id, original_file_name) in documents {
-        super::validate_storage_id(&document_id, "document ID")?;
-        super::validate_storage_id(&project_id, "project ID")?;
+        validate_storage_id(&document_id, "document ID")?;
+        validate_storage_id(&project_id, "project ID")?;
         if Path::new(&original_file_name)
             .file_name()
             .and_then(|value| value.to_str())
@@ -646,10 +297,7 @@ fn rebase_document_paths(database_path: &Path, projects_root: &Path) -> Result<(
                 "The restored document {document_id} has an invalid file name."
             ));
         }
-        let restored_path = projects_root
-            .join(project_id)
-            .join("documents")
-            .join(&document_id)
+        let restored_path = managed_document_directory(projects_root, &project_id, &document_id)
             .join(original_file_name);
         connection
             .execute(
@@ -666,36 +314,15 @@ fn rebase_document_paths(database_path: &Path, projects_root: &Path) -> Result<(
 }
 
 fn extract_validated_backup(path: &Path, destination: &Path) -> Result<ValidatedBackup, String> {
-    let validated = validate_backup(path)?;
-    let file = File::open(path)
-        .map_err(|error| format!("Failed to reopen the selected backup: {error}"))?;
-    let mut archive = ZipArchive::new(BufReader::new(file))
-        .map_err(|error| format!("The selected backup cannot be read: {error}"))?;
-
-    for expected in &validated.manifest.files {
-        let mut entry = archive
-            .by_name(&expected.path)
-            .map_err(|_| format!("The backup is missing {}.", expected.path))?;
-        let relative = Path::new(&expected.path)
+    let (mut reader, validated) = open_validated_backup(path)?;
+    archive::extract_files(&mut reader, &validated.manifest.files, NOUN, |entry| {
+        Path::new(entry)
             .strip_prefix("data")
-            .map_err(|_| format!("The backup path {} is invalid.", expected.path))?;
-        let output_path = destination.join(relative);
-        if let Some(parent) = output_path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|error| format!("Failed to prepare restored files: {error}"))?;
-        }
-        let mut output = BufWriter::new(
-            File::create(&output_path)
-                .map_err(|error| format!("Failed to create {}: {error}", output_path.display()))?,
-        );
-        io::copy(&mut entry, &mut output)
-            .map_err(|error| format!("Failed to restore {}: {error}", expected.path))?;
-        output
-            .flush()
-            .map_err(|error| format!("Failed to finalize {}: {error}", expected.path))?;
-    }
+            .map(|relative| destination.join(relative))
+            .map_err(|_| format!("The backup path {entry} is invalid."))
+    })?;
 
-    let restored_database = destination.join("commissioning-workspace.db");
+    let restored_database = destination.join(DATABASE_FILE_NAME);
     rebase_document_paths(
         &restored_database,
         &project_storage_root_for_restore(destination)?,
@@ -708,7 +335,7 @@ fn project_storage_root_for_restore(destination: &Path) -> Result<PathBuf, Strin
     let live_data_dir = destination
         .parent()
         .ok_or_else(|| "Failed to resolve restored document storage.".to_string())?;
-    Ok(live_data_dir.join("projects"))
+    Ok(live_data_dir.join(PROJECTS_DIRECTORY_NAME))
 }
 
 fn safety_backup_path(
@@ -720,7 +347,7 @@ fn safety_backup_path(
     fs::create_dir_all(&directory)
         .map_err(|error| format!("Failed to create the safety backup directory: {error}"))?;
     Ok(directory.join(format!(
-        "Commissioning Workspace - Before {action} - {}.cwb",
+        "Commissioning Workspace - Before {action} - {}.{BACKUP_EXTENSION}",
         Utc::now().format("%Y-%m-%d %H%M%S%.3f")
     )))
 }
@@ -740,17 +367,14 @@ fn automatic_backup_files(directory: &Path) -> Result<Vec<(PathBuf, SystemTime)>
     for entry in fs::read_dir(directory)
         .map_err(|error| format!("Failed to inspect automatic backups: {error}"))?
     {
-        let entry = entry
-            .map_err(|error| format!("Failed to inspect an automatic backup: {error}"))?;
+        let entry =
+            entry.map_err(|error| format!("Failed to inspect an automatic backup: {error}"))?;
         let path = entry.path();
         if !entry
             .file_type()
             .map_err(|error| format!("Failed to inspect an automatic backup: {error}"))?
             .is_file()
-            || !path
-                .extension()
-                .and_then(|extension| extension.to_str())
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("cwb"))
+            || !has_extension(&path, BACKUP_EXTENSION)
         {
             continue;
         }
@@ -761,22 +385,16 @@ fn automatic_backup_files(directory: &Path) -> Result<Vec<(PathBuf, SystemTime)>
             .map_err(|error| format!("Failed to read automatic backup metadata: {error}"))?;
         backups.push((path, modified));
     }
-    backups.sort_by(|left, right| right.1.cmp(&left.1));
+    backups.sort_by_key(|(_, modified)| Reverse(*modified));
     Ok(backups)
 }
 
+/// Summarizes a backup from its manifest without verifying file checksums.
 fn backup_summary(path: &Path) -> Result<WorkspaceBackupSummary, String> {
-    let file = File::open(path)
-        .map_err(|error| format!("Failed to open the automatic backup: {error}"))?;
-    let mut archive = ZipArchive::new(file)
-        .map_err(|error| format!("Failed to read the automatic backup: {error}"))?;
-    let manifest = read_manifest(&mut archive)?;
+    let mut reader = archive::open_archive(path, NOUN)?;
+    let manifest: BackupManifest = archive::read_manifest(&mut reader, NOUN)?;
     validate_manifest(&manifest)?;
-    let total_bytes = manifest.files.iter().try_fold(0_u64, |total, file| {
-        total
-            .checked_add(file.size)
-            .ok_or_else(|| "The automatic backup size is invalid.".to_string())
-    })?;
+    let total_bytes = archive::total_size(&manifest.files, NOUN)?;
 
     Ok(WorkspaceBackupSummary {
         path: path.to_string_lossy().into_owned(),
@@ -818,7 +436,7 @@ fn latest_workspace_change(app: &tauri::AppHandle) -> Result<Option<SystemTime>,
         let modified = fs::metadata(path)
             .and_then(|metadata| metadata.modified())
             .map_err(|error| format!("Failed to inspect workspace changes: {error}"))?;
-        if latest.map_or(true, |current| modified > current) {
+        if latest.is_none_or(|current| modified > current) {
             latest = Some(modified);
         }
         Ok(())
@@ -830,8 +448,8 @@ fn latest_workspace_change(app: &tauri::AppHandle) -> Result<Option<SystemTime>,
     let projects = project_storage_root(app)?;
     if projects.exists() {
         for entry in WalkDir::new(projects).follow_links(false) {
-            let entry = entry
-                .map_err(|error| format!("Failed to inspect managed documents: {error}"))?;
+            let entry =
+                entry.map_err(|error| format!("Failed to inspect managed documents: {error}"))?;
             if entry.file_type().is_file() {
                 consider(entry.path())?;
             }
@@ -845,7 +463,10 @@ fn prune_automatic_backups(directory: &Path, retention_count: usize) -> Result<(
     let backups = automatic_backup_files(directory)?;
     for (path, _) in backups.into_iter().skip(retention_count) {
         fs::remove_file(&path).map_err(|error| {
-            format!("Failed to remove old automatic backup {}: {error}", path.display())
+            format!(
+                "Failed to remove old automatic backup {}: {error}",
+                path.display()
+            )
         })?;
     }
     Ok(())
@@ -882,67 +503,49 @@ fn path_with_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(value)
 }
 
-fn stage_workspace_documents(
-    projects_root: &Path,
-) -> Result<Option<StagedWorkspaceDocuments>, String> {
-    if !projects_root.exists() {
-        return Ok(None);
-    }
-
+fn clear_workspace_data(database: &Path, projects_root: &Path) -> Result<(), String> {
     let data_directory = projects_root
         .parent()
         .ok_or_else(|| "Failed to resolve managed document storage.".to_string())?;
-    let temporary_directory = tempfile::Builder::new()
-        .prefix(".workspace-clear-")
-        .tempdir_in(data_directory)
-        .map_err(|error| format!("Failed to prepare managed document cleanup: {error}"))?;
-    let staged_path = temporary_directory.path().join("projects");
-    fs::rename(projects_root, &staged_path)
-        .map_err(|error| format!("Failed to stage managed documents for removal: {error}"))?;
 
-    Ok(Some(StagedWorkspaceDocuments {
-        temporary_directory,
-        staged_path,
-        original_path: projects_root.to_path_buf(),
-    }))
-}
+    remove_directory_with_rollback(
+        projects_root,
+        data_directory,
+        ".workspace-clear-",
+        "workspace database",
+        || {
+            let mut connection = Connection::open(database)
+                .map_err(|error| format!("Failed to open the workspace database: {error}"))?;
+            connection
+                .execute_batch("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")
+                .map_err(|error| format!("Failed to prepare the workspace reset: {error}"))?;
+            let transaction = connection
+                .transaction()
+                .map_err(|error| format!("Failed to start the workspace reset: {error}"))?;
 
-fn clear_workspace_data(database: &Path, projects_root: &Path) -> Result<(), String> {
-    let staged_documents = stage_workspace_documents(projects_root)?;
-
-    let clear_result = (|| -> Result<(), String> {
-        let mut connection = Connection::open(database)
-            .map_err(|error| format!("Failed to open the workspace database: {error}"))?;
-        connection
-            .execute_batch("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")
-            .map_err(|error| format!("Failed to prepare the workspace reset: {error}"))?;
-        let transaction = connection
-            .transaction()
-            .map_err(|error| format!("Failed to start the workspace reset: {error}"))?;
-
-        let context_rows = transaction
-            .execute(
-                "
+            let context_rows = transaction
+                .execute(
+                    "
                     UPDATE audit_operation_context
                     SET enabled = 0, action = '', actor = '', reason = ''
                     WHERE id = 1
                 ",
-                [],
-            )
-            .map_err(|error| format!("Failed to pause audit capture: {error}"))?;
-        if context_rows != 1 {
-            return Err("The workspace audit state is unavailable.".to_string());
-        }
+                    [],
+                )
+                .map_err(|error| format!("Failed to pause audit capture: {error}"))?;
+            if context_rows != 1 {
+                return Err("The workspace audit state is unavailable.".to_string());
+            }
 
-        transaction
-            .execute("DELETE FROM projects", [])
-            .map_err(|error| format!("Failed to remove workspace records: {error}"))?;
-        transaction
-            .execute("DELETE FROM workspace_settings", [])
-            .map_err(|error| format!("Failed to reset workspace settings: {error}"))?;
-        transaction
-            .execute(
-                "
+            transaction
+                .execute("DELETE FROM projects", [])
+                .map_err(|error| format!("Failed to remove workspace records: {error}"))?;
+            transaction
+                .execute("DELETE FROM workspace_settings", [])
+                .map_err(|error| format!("Failed to reset workspace settings: {error}"))?;
+            transaction
+                .execute(
+                    "
                     INSERT INTO workspace_settings (key, value, updated_at)
                     VALUES (
                         'current_operator',
@@ -950,41 +553,25 @@ fn clear_workspace_data(database: &Path, projects_root: &Path) -> Result<(), Str
                         strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                     )
                 ",
-                [],
-            )
-            .map_err(|error| format!("Failed to restore workspace defaults: {error}"))?;
-        transaction
-            .execute(
-                "
+                    [],
+                )
+                .map_err(|error| format!("Failed to restore workspace defaults: {error}"))?;
+            transaction
+                .execute(
+                    "
                     UPDATE audit_operation_context
                     SET enabled = 1, action = '', actor = '', reason = ''
                     WHERE id = 1
                 ",
-                [],
-            )
-            .map_err(|error| format!("Failed to restore audit capture: {error}"))?;
-        transaction
-            .commit()
-            .map_err(|error| format!("Failed to commit the workspace reset: {error}"))?;
-        Ok(())
-    })();
-
-    match clear_result {
-        Ok(()) => {
-            if let Some(staged_documents) = staged_documents {
-                staged_documents.discard();
-            }
+                    [],
+                )
+                .map_err(|error| format!("Failed to restore audit capture: {error}"))?;
+            transaction
+                .commit()
+                .map_err(|error| format!("Failed to commit the workspace reset: {error}"))?;
             Ok(())
-        }
-        Err(error) => {
-            if let Some(staged_documents) = staged_documents {
-                if let Err(restore_error) = staged_documents.restore() {
-                    return Err(format!("{error} {restore_error}"));
-                }
-            }
-            Err(error)
-        }
-    }
+        },
+    )
 }
 
 fn replace_workspace_data(
@@ -997,12 +584,12 @@ fn replace_workspace_data(
         .map_err(|error| format!("Failed to prepare application storage: {error}"))?;
     let live_database = database_path(app)?;
     let live_projects = project_storage_root(app)?;
-    let old_database = data_dir.join("commissioning-workspace.db.before-restore");
+    let old_database = data_dir.join(format!("{DATABASE_FILE_NAME}.before-restore"));
     let live_database_wal = path_with_suffix(&live_database, "-wal");
     let live_database_shm = path_with_suffix(&live_database, "-shm");
     let old_database_wal = path_with_suffix(&old_database, "-wal");
     let old_database_shm = path_with_suffix(&old_database, "-shm");
-    let old_projects = data_dir.join("projects.before-restore");
+    let old_projects = data_dir.join(format!("{PROJECTS_DIRECTORY_NAME}.before-restore"));
     remove_path_if_exists(&old_database)?;
     remove_path_if_exists(&old_database_wal)?;
     remove_path_if_exists(&old_database_shm)?;
@@ -1072,29 +659,18 @@ pub fn create_workspace_backup(
     output_path: String,
 ) -> Result<WorkspaceBackupSummary, String> {
     let path = PathBuf::from(output_path);
-    if !path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("cwb"))
-    {
+    if !has_extension(&path, BACKUP_EXTENSION) {
         return Err("Workspace backups must use the .cwb extension.".to_string());
     }
 
-    let projects_root = project_storage_root(&app)?;
-    if projects_root.exists() {
-        let canonical_projects = fs::canonicalize(&projects_root)
-            .map_err(|error| format!("Failed to resolve managed document storage: {error}"))?;
-        let output_parent = path
-            .parent()
-            .ok_or_else(|| "The backup destination is invalid.".to_string())?;
-        let canonical_output_parent = fs::canonicalize(output_parent)
-            .map_err(|error| format!("Failed to resolve the backup destination: {error}"))?;
-        if canonical_output_parent.starts_with(canonical_projects) {
-            return Err(
-                "The backup cannot be saved inside managed project document storage.".to_string(),
-            );
-        }
-    }
+    let output_parent = path
+        .parent()
+        .ok_or_else(|| "The backup destination is invalid.".to_string())?;
+    ensure_outside_project_storage(
+        &project_storage_root(&app)?,
+        output_parent,
+        "The backup cannot be saved inside managed project document storage.",
+    )?;
 
     create_backup_at(&app, &path)
 }
@@ -1143,9 +719,9 @@ pub fn run_automatic_workspace_backup(
     let workspace_change = latest_workspace_change(&app)?;
     let now = SystemTime::now();
     let interval = Duration::from_secs(frequency_days * 24 * 60 * 60);
-    let is_due = latest_backup.as_ref().map_or(true, |(_, modified)| {
+    let is_due = latest_backup.as_ref().is_none_or(|(_, modified)| {
         now.duration_since(*modified)
-            .map_or(false, |elapsed| elapsed >= interval)
+            .is_ok_and(|elapsed| elapsed >= interval)
     });
     let has_changes = match (workspace_change, latest_backup.as_ref()) {
         (Some(_), None) => true,
@@ -1163,7 +739,7 @@ pub fn run_automatic_workspace_backup(
     }
 
     let path = directory.join(format!(
-        "Commissioning Workspace - Automatic - {}.cwb",
+        "Commissioning Workspace - Automatic - {}.{BACKUP_EXTENSION}",
         Utc::now().format("%Y-%m-%d %H%M%S%.3f")
     ));
     let summary = create_backup_at(&app, &path)?;
@@ -1219,8 +795,8 @@ pub fn restore_workspace_backup(
     create_backup_at(&app, &safety_path)?;
     replace_workspace_data(
         &app,
-        &staging.path().join("commissioning-workspace.db"),
-        &staging.path().join("projects"),
+        &staging.path().join(DATABASE_FILE_NAME),
+        &staging.path().join(PROJECTS_DIRECTORY_NAME),
     )?;
 
     Ok(WorkspaceRestoreSummary {
@@ -1233,10 +809,7 @@ pub fn restore_workspace_backup(
 }
 
 #[tauri::command]
-pub fn clear_workspace(
-    app: tauri::AppHandle,
-    backup_root: Option<String>,
-) -> Result<(), String> {
+pub fn clear_workspace(app: tauri::AppHandle, backup_root: Option<String>) -> Result<(), String> {
     let safety_path = safety_backup_path(&app, "Clear", backup_root.as_deref())?;
     create_backup_at(&app, &safety_path)?;
     validate_backup(&safety_path)
@@ -1371,28 +944,11 @@ mod tests {
         ];
         let manifest = build_manifest(&files, 11).unwrap();
         let backup = directory.path().join("backup.cwb");
-        write_backup_archive(&backup, &manifest, &files).unwrap();
+        archive::write_archive(&backup, &manifest, &files, NOUN).unwrap();
 
         let validated = validate_backup(&backup).unwrap();
         assert_eq!(validated.file_count, 2);
         assert_eq!(validated.manifest.schema_version, 11);
-    }
-
-    #[test]
-    fn creates_a_consistent_sqlite_snapshot() {
-        let directory = TempDir::new().unwrap();
-        let source = directory.path().join("source.db");
-        let destination = directory.path().join("destination.db");
-        create_test_database(&source);
-
-        let version = create_consistent_database_copy(&source, &destination).unwrap();
-        let copied = open_read_only_database(&destination).unwrap();
-        let project_count: i64 = copied
-            .query_row("SELECT COUNT(*) FROM projects", [], |row| row.get(0))
-            .unwrap();
-
-        assert_eq!(version, 11);
-        assert_eq!(project_count, 1);
     }
 
     #[test]
@@ -1404,7 +960,7 @@ mod tests {
             created_at: Utc::now().to_rfc3339(),
             schema_version: 11,
             database_path: DATABASE_ENTRY.to_string(),
-            files: vec![BackupManifestFile {
+            files: vec![ManifestFile {
                 path: "../outside".to_string(),
                 size: 0,
                 sha256: "0".repeat(64),
@@ -1451,7 +1007,7 @@ mod tests {
         ];
         let manifest = build_manifest(&files, 11).unwrap();
         let backup = data_directory.path().join("backup.cwb");
-        write_backup_archive(&backup, &manifest, &files).unwrap();
+        archive::write_archive(&backup, &manifest, &files, NOUN).unwrap();
 
         let staging = data_directory.path().join("staging");
         fs::create_dir_all(&staging).unwrap();

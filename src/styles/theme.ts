@@ -18,7 +18,7 @@ export function getStoredTheme(): AppTheme {
   }
 }
 
-export function getSystemTheme(): ResolvedAppTheme {
+function getSystemTheme(): ResolvedAppTheme {
   try {
     return window.matchMedia(SYSTEM_THEME_QUERY).matches ? "dark" : "light";
   } catch {

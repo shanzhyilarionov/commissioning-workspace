@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
+import PagePlaceholder from "../components/PagePlaceholder";
 import ActionMenu from "../components/ActionMenu";
 import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
 import FixedHeaderTable from "../components/FixedHeaderTable";
@@ -16,11 +17,12 @@ import {
   updateIssue,
 } from "../repositories/issueRepository";
 import type { Asset } from "../types/asset";
-import type {
-  Issue,
-  IssueInput,
-  IssuePriority,
-  IssueStatus,
+import {
+  issuePriorityLabels,
+  issueStatusLabels,
+  type Issue,
+  type IssueInput,
+  type IssuePriority,
 } from "../types/issue";
 import type {
   IssueFilterPreset,
@@ -30,7 +32,8 @@ import type {
 import type { Project } from "../types/project";
 import FilterSelect from "../components/FilterSelect";
 import { matchesIssueFilters } from "../services/issueFilters";
-import { toLocalDateString } from "../services/localDate";
+import { formatDate, toLocalDateString } from "../services/format";
+import { getErrorMessage } from "../services/errors";
 
 interface IssuesPageProps {
   currentProject: Project;
@@ -43,40 +46,6 @@ const priorityOrder: Record<IssuePriority, number> = {
   medium: 2,
   low: 3,
 };
-
-function formatIssueStatus(status: IssueStatus) {
-  switch (status) {
-    case "open":
-      return "Open";
-    case "in_progress":
-      return "In progress";
-    case "resolved":
-      return "Resolved";
-    case "closed":
-      return "Closed";
-  }
-}
-
-function formatIssuePriority(priority: IssuePriority) {
-  switch (priority) {
-    case "low":
-      return "Low";
-    case "medium":
-      return "Medium";
-    case "high":
-      return "High";
-    case "critical":
-      return "Critical";
-  }
-}
-
-function formatDueDate(dueDate: string | null) {
-  if (!dueDate) {
-    return "-";
-  }
-
-  return new Date(`${dueDate}T00:00:00`).toLocaleDateString("en-CA");
-}
 
 function sortIssues(issues: Issue[]) {
   return [...issues].sort((first, second) => {
@@ -117,33 +86,6 @@ function IssuesPage({ currentProject, filterPreset = null }: IssuesPageProps) {
   const [issueActionError, setIssueActionError] = useState<string | null>(null);
 
   useEffect(() => {
-    function handleDocumentMouseDown(event: MouseEvent) {
-      const target = event.target;
-
-      if (
-        target instanceof Element &&
-        !target.closest("[data-project-action-menu]")
-      ) {
-        setOpenMenuIssueId(null);
-      }
-    }
-
-    function handleDocumentKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setOpenMenuIssueId(null);
-      }
-    }
-
-    document.addEventListener("mousedown", handleDocumentMouseDown);
-    document.addEventListener("keydown", handleDocumentKeyDown);
-
-    return () => {
-      document.removeEventListener("mousedown", handleDocumentMouseDown);
-      document.removeEventListener("keydown", handleDocumentKeyDown);
-    };
-  }, []);
-
-  useEffect(() => {
     let cancelled = false;
 
     async function loadIssuesPageData() {
@@ -163,7 +105,7 @@ function IssuesPage({ currentProject, filterPreset = null }: IssuesPageProps) {
       } catch (error) {
         if (!cancelled) {
           setLoadError(
-            error instanceof Error ? error.message : "Failed to load issues.",
+            getErrorMessage(error, "Failed to load issues."),
           );
         }
       } finally {
@@ -282,9 +224,7 @@ function IssuesPage({ currentProject, filterPreset = null }: IssuesPageProps) {
       );
     } catch (error) {
       setIssueActionError(
-        error instanceof Error
-          ? error.message
-          : "Failed to update the issue status.",
+        getErrorMessage(error, "Failed to update the issue status."),
       );
     } finally {
       setChangingIssueStatusId(null);
@@ -330,7 +270,7 @@ function IssuesPage({ currentProject, filterPreset = null }: IssuesPageProps) {
       setIssueToDelete(null);
     } catch (error) {
       setIssueDeleteError(
-        error instanceof Error ? error.message : "Failed to delete the issue.",
+        getErrorMessage(error, "Failed to delete the issue."),
       );
     } finally {
       setIsDeletingIssue(false);
@@ -339,18 +279,13 @@ function IssuesPage({ currentProject, filterPreset = null }: IssuesPageProps) {
 
   if (isLoading) {
     return (
-      <section className="content-card placeholder">
-        <h3>Loading issues</h3>
-      </section>
+      <PagePlaceholder title="Loading issues" />
     );
   }
 
   if (loadError) {
     return (
-      <section className="content-card placeholder">
-        <h3>Unable to load issues</h3>
-        <p>{loadError}</p>
-      </section>
+      <PagePlaceholder title="Unable to load issues" message={loadError} />
     );
   }
 
@@ -444,130 +379,130 @@ function IssuesPage({ currentProject, filterPreset = null }: IssuesPageProps) {
             ariaLabel="Issues"
             header={
               <tr>
-                                <th>Title</th>
-                                <th>Asset</th>
-                                <th>Priority</th>
-                                <th>Status</th>
-                                <th>Owner</th>
-                                <th>Due</th>
-                                <th>Updated</th>
-                                <th aria-label="Issue actions" />
-                              </tr>
+                <th>Title</th>
+                <th>Asset</th>
+                <th>Priority</th>
+                <th>Status</th>
+                <th>Owner</th>
+                <th>Due</th>
+                <th>Updated</th>
+                <th aria-label="Issue actions" />
+              </tr>
             }
             body={
               <>
                 {filteredIssues.map((issue) => {
-                                  const isClosed =
-                                    issue.status === "resolved" || issue.status === "closed";
-                                  const isChangingStatus = changingIssueStatusId === issue.id;
+                  const isClosed =
+                    issue.status === "resolved" || issue.status === "closed";
+                  const isChangingStatus = changingIssueStatusId === issue.id;
 
-                                  return (
-                                    <tr
-                                      key={issue.id}
-                                      data-navigation-id={issue.id}
-                                    >
-                                      <td className="issue-title-cell" title={issue.title}>
-                                        <strong className="issue-title-text">
-                                          {issue.title}
-                                        </strong>
-                                      </td>
+                  return (
+                    <tr
+                      key={issue.id}
+                      data-navigation-id={issue.id}
+                    >
+                      <td className="issue-title-cell" title={issue.title}>
+                        <strong className="issue-title-text">
+                          {issue.title}
+                        </strong>
+                      </td>
 
-                                      <td className="issue-asset-cell">
-                                        {issue.assetTag ? (
-                                          <>
-                                            <strong className="asset-tag">
-                                              {issue.assetTag}
-                                            </strong>
-                                            {issue.assetName ? ` - ${issue.assetName}` : ""}
-                                          </>
-                                        ) : (
-                                          "-"
-                                        )}
-                                      </td>
+                      <td className="issue-asset-cell">
+                        {issue.assetTag ? (
+                          <>
+                            <strong className="asset-tag">
+                              {issue.assetTag}
+                            </strong>
+                            {issue.assetName ? ` - ${issue.assetName}` : ""}
+                          </>
+                        ) : (
+                          "-"
+                        )}
+                      </td>
 
-                                      <td className="issue-priority-cell">
-                                        <span
-                                          className={`status-badge issue-priority-${issue.priority}`}
-                                        >
-                                          {formatIssuePriority(issue.priority)}
-                                        </span>
-                                      </td>
+                      <td className="issue-priority-cell">
+                        <span
+                          className={`status-badge issue-priority-${issue.priority}`}
+                        >
+                          {issuePriorityLabels[issue.priority]}
+                        </span>
+                      </td>
 
-                                      <td className="status-cell issue-status-cell">
-                                        <span className={`status-badge ${issue.status}`}>
-                                          {formatIssueStatus(issue.status)}
-                                        </span>
-                                      </td>
+                      <td className="status-cell issue-status-cell">
+                        <span className={`status-badge ${issue.status}`}>
+                          {issueStatusLabels[issue.status]}
+                        </span>
+                      </td>
 
-                                      <td className="issue-owner-cell" title={issue.owner}>
-                                        {issue.owner || "-"}
-                                      </td>
+                      <td className="issue-owner-cell" title={issue.owner}>
+                        {issue.owner || "-"}
+                      </td>
 
-                                      <td className="issue-date-cell">
-                                        {formatDueDate(issue.dueDate)}
-                                      </td>
+                      <td className="issue-date-cell">
+                        {formatDate(issue.dueDate)}
+                      </td>
 
-                                      <td className="project-updated-cell issue-date-cell">
-                                        {new Date(issue.updatedAt).toLocaleDateString("en-CA")}
-                                      </td>
+                      <td className="project-updated-cell issue-date-cell">
+                        {formatDate(issue.updatedAt)}
+                      </td>
 
-                                      <td className="table-action-cell">
-                                        <div className="project-row-actions">
-                                          <button
-                                            className="row-action-button"
-                                            type="button"
-                                            onClick={() => handleEditIssue(issue)}
-                                          >
-                                            Edit
-                                          </button>
+                      <td className="table-action-cell">
+                        <div className="project-row-actions">
+                          <button
+                            className="row-action-button"
+                            type="button"
+                            onClick={() => handleEditIssue(issue)}
+                          >
+                            Edit
+                          </button>
 
-                                          <ActionMenu
-                                            ariaLabel={`More actions for ${issue.title}`}
-                                            isOpen={openMenuIssueId === issue.id}
-                                            onOpenChange={(isOpen) =>
-                                              setOpenMenuIssueId(
-                                                isOpen ? issue.id : null,
-                                              )
-                                            }
-                                          >
-                                            <button
-                                              className="project-menu-item"
-                                              type="button"
-                                              role="menuitem"
-                                              disabled={isChangingStatus}
-                                              onClick={() => {
-                                                void handleToggleIssueResolved(issue);
-                                              }}
-                                            >
-                                              {isChangingStatus
-                                                ? "Updating..."
-                                                : isClosed
-                                                  ? "Reopen issue"
-                                                  : "Mark resolved"}
-                                            </button>
+                          <ActionMenu
+                            ariaLabel={`More actions for ${issue.title}`}
+                            isOpen={openMenuIssueId === issue.id}
+                            onOpenChange={(isOpen) =>
+                              setOpenMenuIssueId(
+                                isOpen ? issue.id : null,
+                              )
+                            }
+                          >
+                            <button
+                              className="project-menu-item"
+                              type="button"
+                              role="menuitem"
+                              disabled={isChangingStatus}
+                              onClick={() => {
+                                void handleToggleIssueResolved(issue);
+                              }}
+                            >
+                              {isChangingStatus
+                                ? "Updating..."
+                                : isClosed
+                                  ? "Reopen issue"
+                                  : "Mark resolved"}
+                            </button>
 
-                                            <button
-                                              className="project-menu-item danger"
-                                              type="button"
-                                              role="menuitem"
-                                              disabled={isClosed}
-                                              title={
-                                                isClosed
-                                                  ? "Reopen the issue before deleting it."
-                                                  : undefined
-                                              }
-                                              onClick={() =>
-                                                handleRequestDeleteIssue(issue)
-                                              }
-                                            >
-                                              Delete issue
-                                            </button>
-                                          </ActionMenu>
-                                        </div>
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
+                            <button
+                              className="project-menu-item danger"
+                              type="button"
+                              role="menuitem"
+                              disabled={isClosed}
+                              title={
+                                isClosed
+                                  ? "Reopen the issue before deleting it."
+                                  : undefined
+                              }
+                              onClick={() =>
+                                handleRequestDeleteIssue(issue)
+                              }
+                            >
+                              Delete issue
+                            </button>
+                          </ActionMenu>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </>
             }
           />

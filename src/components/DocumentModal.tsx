@@ -11,6 +11,7 @@ import type {
   ProjectDocument,
   ProjectDocumentInput,
 } from "../types/document";
+import { getErrorMessage } from "../services/errors";
 
 interface DocumentModalProps {
   isOpen: boolean;
@@ -128,9 +129,7 @@ function DocumentModal({
       });
     } catch (error) {
       setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Failed to save the document.",
+        getErrorMessage(error, "Failed to save the document."),
       );
     } finally {
       setIsSubmitting(false);

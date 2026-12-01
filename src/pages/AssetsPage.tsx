@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import PagePlaceholder from "../components/PagePlaceholder";
 import ActionMenu from "../components/ActionMenu";
 import AssetModal from "../components/AssetModal";
 import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
@@ -20,6 +21,7 @@ import type {
   AssetInput,
   AssetStatus,
 } from "../types/asset";
+import { formatDate } from "../services/format";
 import type { Project } from "../types/project";
 import {
   isAuditNavigationItem,
@@ -33,6 +35,7 @@ import type {
   Subsystem,
 } from "../types/system";
 import FilterSelect from "../components/FilterSelect";
+import { getErrorMessage } from "../services/errors";
 
 interface AssetsPageProps {
   currentProject: Project;
@@ -143,33 +146,6 @@ function AssetsPage({
   }, [attentionItem]);
 
   useEffect(() => {
-    function handleDocumentMouseDown(event: MouseEvent) {
-      const target = event.target;
-
-      if (
-        target instanceof Element &&
-        !target.closest("[data-project-action-menu]")
-      ) {
-        setOpenMenuAssetId(null);
-      }
-    }
-
-    function handleDocumentKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setOpenMenuAssetId(null);
-      }
-    }
-
-    document.addEventListener("mousedown", handleDocumentMouseDown);
-    document.addEventListener("keydown", handleDocumentKeyDown);
-
-    return () => {
-      document.removeEventListener("mousedown", handleDocumentMouseDown);
-      document.removeEventListener("keydown", handleDocumentKeyDown);
-    };
-  }, []);
-
-  useEffect(() => {
     let cancelled = false;
 
     async function loadProjectAssets() {
@@ -192,9 +168,7 @@ function AssetsPage({
       } catch (error) {
         if (!cancelled) {
           setLoadError(
-            error instanceof Error
-              ? error.message
-              : "Failed to load assets.",
+            getErrorMessage(error, "Failed to load assets."),
           );
         }
       } finally {
@@ -335,9 +309,7 @@ function AssetsPage({
       setAssetToDelete(null);
     } catch (error) {
       setAssetDeleteError(
-        error instanceof Error
-          ? error.message
-          : "Failed to delete the asset.",
+        getErrorMessage(error, "Failed to delete the asset."),
       );
     } finally {
       setIsDeletingAsset(false);
@@ -346,18 +318,13 @@ function AssetsPage({
 
   if (isLoading) {
     return (
-      <section className="content-card placeholder">
-        <h3>Loading assets</h3>
-      </section>
+      <PagePlaceholder title="Loading assets" />
     );
   }
 
   if (loadError) {
     return (
-      <section className="content-card placeholder">
-        <h3>Unable to load assets</h3>
-        <p>{loadError}</p>
-      </section>
+      <PagePlaceholder title="Unable to load assets" message={loadError} />
     );
   }
 
@@ -488,7 +455,7 @@ function AssetsPage({
                       </span>
                     </td>
                     <td className="project-updated-cell">
-                      {new Date(asset.updatedAt).toLocaleDateString("en-CA")}
+                      {formatDate(asset.updatedAt)}
                     </td>
                     <td className="table-action-cell">
                       <div className="project-row-actions">

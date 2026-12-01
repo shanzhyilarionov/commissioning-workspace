@@ -3,6 +3,7 @@ import {
   formatAuditDetailValue,
   formatAuditFieldName,
   getAuditEventDetails,
+  isClosedOutAuditEvent,
 } from "./auditEventDetails";
 
 describe("getAuditEventDetails", () => {
@@ -93,5 +94,47 @@ describe("audit detail formatting", () => {
     expect(formatAuditDetailValue("not_started")).toBe("Not started");
     expect(formatAuditDetailValue("")).toBe("-");
     expect(formatAuditDetailValue(true)).toBe("Yes");
+  });
+});
+
+describe("isClosedOutAuditEvent", () => {
+  it("counts sign-offs, finished statuses, and passing results", () => {
+    expect(isClosedOutAuditEvent("signed", "{}")).toBe(true);
+    expect(isClosedOutAuditEvent("finalized", "not json")).toBe(true);
+    expect(
+      isClosedOutAuditEvent(
+        "status_changed",
+        JSON.stringify({ after: { status: "resolved" } }),
+      ),
+    ).toBe(true);
+    expect(
+      isClosedOutAuditEvent(
+        "status_changed",
+        JSON.stringify({ afterStatus: "completed" }),
+      ),
+    ).toBe(true);
+    expect(
+      isClosedOutAuditEvent(
+        "result_changed",
+        JSON.stringify({ after: { result: "not_applicable" } }),
+      ),
+    ).toBe(true);
+  });
+
+  it("ignores other changes", () => {
+    expect(isClosedOutAuditEvent("created", "{}")).toBe(false);
+    expect(
+      isClosedOutAuditEvent(
+        "status_changed",
+        JSON.stringify({ after: { status: "in_progress" } }),
+      ),
+    ).toBe(false);
+    expect(
+      isClosedOutAuditEvent(
+        "result_changed",
+        JSON.stringify({ after: { result: "fail" } }),
+      ),
+    ).toBe(false);
+    expect(isClosedOutAuditEvent("status_changed", "not json")).toBe(false);
   });
 });

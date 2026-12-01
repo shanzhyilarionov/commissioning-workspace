@@ -315,3 +315,32 @@ export async function deleteAsset(assetId: string): Promise<void> {
     [assetId],
   );
 }
+
+// Guards links from other records to an asset in a different project.
+export async function assertAssetBelongsToProject(
+  projectId: string,
+  assetId: string | null,
+): Promise<void> {
+  if (!assetId) {
+    return;
+  }
+
+  const database = await getDatabase();
+
+  const rows = await database.select<{ id: string }[]>(
+    `
+      SELECT id
+      FROM assets
+      WHERE id = $1
+        AND project_id = $2
+      LIMIT 1
+    `,
+    [assetId, projectId],
+  );
+
+  if (rows.length === 0) {
+    throw new Error(
+      "The selected asset does not belong to this project.",
+    );
+  }
+}

@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    commissioning_studio_lib::run()
+    commissioning_workspace_lib::run()
 }

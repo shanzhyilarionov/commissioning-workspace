@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import PagePlaceholder from "../components/PagePlaceholder";
 import ActionMenu from "../components/ActionMenu";
 import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
 import FixedHeaderTable from "../components/FixedHeaderTable";
@@ -29,12 +30,12 @@ import {
   type ProjectNavigationItem,
 } from "../types/navigation";
 import type { ReportRecordSummary } from "../types/report";
-import type {
-  CommissioningStage,
-  CommissioningSystem,
-  Subsystem,
+import {
+  commissioningStageLabels,
+  type CommissioningSystem,
+  type Subsystem,
 } from "../types/system";
-import type { TestRecordType } from "../types/testRecord";
+import { testRecordTypeLabels, type TestRecordType } from "../types/testRecord";
 import type {
   CreateTurnoverPackageInput,
   TurnoverPackage,
@@ -42,6 +43,8 @@ import type {
   TurnoverPackageSummary,
 } from "../types/turnover";
 import FilterSelect from "../components/FilterSelect";
+import { formatDate } from "../services/format";
+import { getErrorMessage } from "../services/errors";
 
 interface ReportsPageProps {
   currentProject: Project;
@@ -53,37 +56,6 @@ interface ReportsPageProps {
 type ReportTypeFilter = "all" | TestRecordType;
 type TurnoverStatusFilter = "all" | TurnoverPackageStatus;
 type ReportsView = "records" | "turnover";
-
-function formatRecordType(recordType: TestRecordType): string {
-  return recordType === "checklist" ? "Checklist" : "Functional test";
-}
-
-function formatStage(stage: CommissioningStage): string {
-  switch (stage) {
-    case "not_started":
-      return "Not started";
-    case "in_progress":
-      return "In progress";
-    case "ready":
-      return "Ready";
-    case "commissioned":
-      return "Commissioned";
-    case "handed_over":
-      return "Handed over";
-  }
-}
-
-function formatDate(value: string): string {
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(value)
-    ? new Date(`${value}T00:00:00`)
-    : new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleDateString("en-CA");
-}
 
 function formatAsset(record: ReportRecordSummary): string {
   if (!record.assetTag) {
@@ -101,27 +73,6 @@ function formatTurnoverScope(turnoverPackage: TurnoverPackageSummary): string {
     : turnoverPackage.scopeName;
 }
 
-function getErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message;
-  }
-
-  if (typeof error === "string" && error.trim()) {
-    return error;
-  }
-
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "message" in error &&
-    typeof error.message === "string" &&
-    error.message.trim()
-  ) {
-    return error.message;
-  }
-
-  return fallback;
-}
 
 function ReportsPage({
   currentProject,
@@ -181,33 +132,6 @@ function ReportsPage({
       setTurnoverStatusFilter("all");
     }
   }, [navigationItem, view]);
-
-  useEffect(() => {
-    function handleDocumentMouseDown(event: MouseEvent) {
-      const target = event.target;
-
-      if (
-        target instanceof Element &&
-        !target.closest("[data-project-action-menu]")
-      ) {
-        setOpenMenuPackageId(null);
-      }
-    }
-
-    function handleDocumentKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setOpenMenuPackageId(null);
-      }
-    }
-
-    document.addEventListener("mousedown", handleDocumentMouseDown);
-    document.addEventListener("keydown", handleDocumentKeyDown);
-
-    return () => {
-      document.removeEventListener("mousedown", handleDocumentMouseDown);
-      document.removeEventListener("keydown", handleDocumentKeyDown);
-    };
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -330,7 +254,7 @@ function ReportsPage({
         record.executedBy,
         record.witnessedBy,
         record.signedOffBy,
-        formatRecordType(record.recordType),
+        testRecordTypeLabels[record.recordType],
       ]
         .join(" ")
         .toLowerCase();
@@ -357,7 +281,7 @@ function ReportsPage({
         turnoverPackage.preparedBy,
         turnoverPackage.approvedBy,
         turnoverPackage.voidReason,
-        formatStage(turnoverPackage.stageAtGeneration),
+        commissioningStageLabels[turnoverPackage.stageAtGeneration],
       ]
         .join(" ")
         .toLowerCase();
@@ -440,9 +364,7 @@ function ReportsPage({
       }
     } catch (error) {
       setExportError(
-        error instanceof Error
-          ? error.message
-          : "Failed to save the PDF report.",
+        getErrorMessage(error, "Failed to save the PDF report."),
       );
     } finally {
       setExportingRecordId(null);
@@ -464,9 +386,7 @@ function ReportsPage({
       }
     } catch (error) {
       setExportError(
-        error instanceof Error
-          ? error.message
-          : "Failed to save the turnover package PDF.",
+        getErrorMessage(error, "Failed to save the turnover package PDF."),
       );
     } finally {
       setExportingPackageId(null);
@@ -497,9 +417,7 @@ function ReportsPage({
       }
     } catch (error) {
       setExportError(
-        error instanceof Error
-          ? error.message
-          : "Failed to save the turnover package PDF.",
+        getErrorMessage(error, "Failed to save the turnover package PDF."),
       );
     } finally {
       setExportingPackageId(null);
@@ -608,22 +526,26 @@ function ReportsPage({
 
   if (isLoading) {
     return (
-      <section className="content-card placeholder">
-        <h3>
-          {view === "records"
+      <PagePlaceholder
+        title={
+          view === "records"
             ? "Loading record reports"
-            : "Loading turnover packages"}
-        </h3>
-      </section>
+            : "Loading turnover packages"
+        }
+      />
     );
   }
 
   if (loadError) {
     return (
-      <section className="content-card placeholder">
-        <h3>Unable to load record reports</h3>
-        <p>{loadError}</p>
-      </section>
+      <PagePlaceholder
+        title={
+          view === "records"
+            ? "Unable to load record reports"
+            : "Unable to load turnover packages"
+        }
+        message={loadError}
+      />
     );
   }
 
@@ -827,7 +749,7 @@ function ReportsPage({
                             </span>
                           )}
                         </td>
-                        <td>{formatRecordType(record.recordType)}</td>
+                        <td>{testRecordTypeLabels[record.recordType]}</td>
                         <td
                           className="reports-asset-cell"
                           title={formatAsset(record)}
@@ -936,7 +858,7 @@ function ReportsPage({
                         <span
                           className={`status-badge ${turnoverPackage.stageAtGeneration}`}
                         >
-                          {formatStage(turnoverPackage.stageAtGeneration)}
+                          {commissioningStageLabels[turnoverPackage.stageAtGeneration]}
                         </span>
                       </td>
                       <td className="turnover-status-cell">

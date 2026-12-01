@@ -8,6 +8,7 @@ import type {
   Project,
   UpdateProjectInput,
 } from "../types/project";
+import { getErrorMessage } from "../services/errors";
 
 interface EditProjectModalProps {
   project: Project | null;
@@ -91,9 +92,7 @@ function EditProjectModal({
       });
     } catch (error) {
       setSubmitError(
-        error instanceof Error
-          ? error.message
-          : "Failed to update the project.",
+        getErrorMessage(error, "Failed to update the project."),
       );
     } finally {
       setIsSubmitting(false);

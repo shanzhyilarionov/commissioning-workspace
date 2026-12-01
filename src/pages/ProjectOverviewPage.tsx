@@ -15,13 +15,20 @@ import {
   type ListFilterPreset,
   type ProjectNavigationItem,
 } from "../types/navigation";
-import type { Project } from "../types/project";
+import { projectStatusLabels, type Project } from "../types/project";
 import type { WorkspaceDeliverableKind } from "../types/workspaceDeliverable";
 import type { ProjectScopedWorkspaceMetricKind } from "../types/workspaceMetric";
 import type {
   ProjectOverview,
   ProjectOverviewScopeStages,
 } from "../types/projectOverview";
+import {
+  formatDate,
+  formatDateTime,
+  toTitleCaseLabel,
+  percentOf,
+} from "../services/format";
+import { getErrorMessage } from "../services/errors";
 
 interface ProjectOverviewPageProps {
   currentProject: Project;
@@ -51,34 +58,6 @@ interface ReadinessRowData {
   total: number;
   remaining: number;
   complete: number;
-}
-
-function formatProjectStatus(status: Project["status"]): string {
-  return status.charAt(0).toUpperCase() + status.slice(1);
-}
-
-function formatDate(value: string): string {
-  const date = new Date(value);
-
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleDateString("en-CA");
-}
-
-function formatDateTime(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-}
-
-function formatAuditAction(action: string): string {
-  return action
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
-
-function calculatePercent(completed: number, total: number): number {
-  return total === 0 ? 0 : Math.round((completed / total) * 100);
 }
 
 function ScopePieChart({
@@ -164,9 +143,7 @@ function ProjectOverviewPage({
           setOverview(null);
           setAuditEvents([]);
           setLoadError(
-            error instanceof Error
-              ? error.message
-              : "Failed to load the project overview.",
+            getErrorMessage(error, "Failed to load the project overview."),
           );
         }
       } finally {
@@ -201,27 +178,27 @@ function ProjectOverviewPage({
   }
 
   const assetCompletionPercent = overview
-    ? calculatePercent(overview.assets.completed, overview.assets.total)
+    ? percentOf(overview.assets.completed, overview.assets.total)
     : 0;
   const assessedTestItems = overview
     ? overview.testItems.passed + overview.testItems.failed
     : 0;
   const assessedPassRate = overview
-    ? calculatePercent(overview.testItems.passed, assessedTestItems)
+    ? percentOf(overview.testItems.passed, assessedTestItems)
     : 0;
   const commissionedSystems = overview
     ? overview.scope.systems.commissioned +
       overview.scope.systems.handedOver
     : 0;
   const systemCommissioningPercent = overview
-    ? calculatePercent(commissionedSystems, overview.scope.systems.total)
+    ? percentOf(commissionedSystems, overview.scope.systems.total)
     : 0;
   const readinessRows: ReadinessRowData[] = overview
     ? [
         {
           label: "Required documents",
           onOpen: () => onOpenDeliverables("required_documents"),
-          percent: calculatePercent(
+          percent: percentOf(
             overview.deliverables.requiredDocumentsApproved,
             overview.deliverables.requiredDocumentsTotal,
           ),
@@ -234,7 +211,7 @@ function ProjectOverviewPage({
         {
           label: "Test records",
           onOpen: () => onNavigate("Checklists & Tests"),
-          percent: calculatePercent(
+          percent: percentOf(
             overview.deliverables.testRecordsSigned,
             overview.deliverables.testRecordsTotal,
           ),
@@ -247,7 +224,7 @@ function ProjectOverviewPage({
         {
           label: "Subsystem handover",
           onOpen: () => onOpenDeliverables("subsystem_handover"),
-          percent: calculatePercent(
+          percent: percentOf(
             overview.deliverables.subsystemsHandedOver,
             overview.deliverables.subsystemsTotal,
           ),
@@ -266,7 +243,7 @@ function ProjectOverviewPage({
         <div className="card-header overview-page-header">
           <h3>{currentProject.name}</h3>
           <span className={`status-badge ${currentProject.status}`}>
-            {formatProjectStatus(currentProject.status)}
+            {projectStatusLabels[currentProject.status]}
           </span>
         </div>
 
@@ -495,7 +472,7 @@ function ProjectOverviewPage({
                                 {event.actor}
                                 {" · "}
                                 {event.reason ||
-                                  formatAuditAction(event.action)}
+                                  toTitleCaseLabel(event.action)}
                               </small>
                             </span>
                             <time dateTime={event.createdAt}>

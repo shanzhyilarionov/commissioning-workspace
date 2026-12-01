@@ -1,6 +1,6 @@
-import { createRequire } from "node:module";
-import initSqlJs, { type Database } from "sql.js";
+import type { Database } from "sql.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestDatabase } from "../testing/sqlite";
 
 const mocks = vi.hoisted(() => ({ getDatabase: vi.fn() }));
 vi.mock("../services/database", () => ({ getDatabase: mocks.getDatabase }));
@@ -8,15 +8,11 @@ vi.mock("../services/database", () => ({ getDatabase: mocks.getDatabase }));
 import { getWorkspaceAnalytics } from "./workspaceAnalyticsRepository";
 import { listWorkspaceMetricEntries } from "./workspaceMetricRepository";
 
-const require = createRequire(import.meta.url);
 const now = new Date("2026-11-27T12:00:00");
 let database: Database;
 
 beforeEach(async () => {
-  const SQL = await initSqlJs({
-    locateFile: () => require.resolve("sql.js/dist/sql-wasm.wasm"),
-  });
-  database = new SQL.Database();
+  database = await createTestDatabase();
   database.run(`
     CREATE TABLE projects (
       id TEXT PRIMARY KEY, name TEXT, status TEXT, updated_at TEXT DEFAULT ''

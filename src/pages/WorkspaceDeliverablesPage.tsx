@@ -13,6 +13,8 @@ import {
   type WorkspaceDeliverableKind,
 } from "../types/workspaceDeliverable";
 import FilterSelect from "../components/FilterSelect";
+import { toSentenceCaseLabel } from "../services/format";
+import { getErrorMessage } from "../services/errors";
 
 interface WorkspaceDeliverablesPageProps {
   kind: WorkspaceDeliverableKind;
@@ -34,12 +36,6 @@ const detailLabels: Record<WorkspaceDeliverableKind, string> = {
   test_records: "Test progress",
   subsystem_handover: "Asset completion",
 };
-
-function formatStatus(status: string): string {
-  return status
-    .replace(/_/g, " ")
-    .replace(/^./, (letter) => letter.toUpperCase());
-}
 
 export default function WorkspaceDeliverablesPage({
   kind,
@@ -81,9 +77,7 @@ export default function WorkspaceDeliverablesPage({
       .catch((error: unknown) => {
         if (!cancelled) {
           setLoadError(
-            error instanceof Error
-              ? error.message
-              : "Failed to load deliverables.",
+            getErrorMessage(error, "Failed to load deliverables."),
           );
         }
       })
@@ -110,7 +104,7 @@ export default function WorkspaceDeliverablesPage({
         item.title,
         item.projectName,
         item.context,
-        formatStatus(item.status),
+        toSentenceCaseLabel(item.status),
         item.kind === "required_documents" ? item.revision : "",
       ].some((value) => value.toLowerCase().includes(query)),
   );
@@ -166,7 +160,7 @@ export default function WorkspaceDeliverablesPage({
         >
           <option value="all">All statuses</option>
           {statusOptions[kind].filter((status) => statuses.has(status)).map((status) => (
-            <option key={status} value={status}>{formatStatus(status)}</option>
+            <option key={status} value={status}>{toSentenceCaseLabel(status)}</option>
           ))}
         </FilterSelect>
         {!isLoading && !loadError && (
@@ -223,7 +217,7 @@ export default function WorkspaceDeliverablesPage({
               <td>{item.context || "-"}</td>
               <td className="status-cell">
                 <span className={`status-badge ${item.status}`}>
-                  {formatStatus(item.status)}
+                  {toSentenceCaseLabel(item.status)}
                 </span>
               </td>
               {showBlockers && (

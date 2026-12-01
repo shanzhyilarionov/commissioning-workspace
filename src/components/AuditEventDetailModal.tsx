@@ -4,40 +4,13 @@ import {
   formatAuditFieldName,
   getAuditEventDetails,
 } from "../services/auditEventDetails";
-import type { AuditEntityType, AuditEvent } from "../types/audit";
+import { auditEntityLabels, type AuditEvent } from "../types/audit";
+import { formatDateTime } from "../services/format";
 
 interface AuditEventDetailModalProps {
   event: AuditEvent | null;
   onClose: () => void;
   onOpenRecord: (event: AuditEvent) => void;
-}
-
-function formatEntity(type: AuditEntityType): string {
-  switch (type) {
-    case "project":
-      return "Project";
-    case "system":
-      return "System";
-    case "subsystem":
-      return "Subsystem";
-    case "asset":
-      return "Asset";
-    case "issue":
-      return "Issue";
-    case "test_record":
-      return "Test record";
-    case "test_item":
-      return "Test item";
-    case "document":
-      return "Document";
-    case "turnover_package":
-      return "Turnover package";
-  }
-}
-
-function formatDateTime(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
 function canOpenRecord(event: AuditEvent): boolean {
@@ -112,7 +85,7 @@ function AuditEventDetailModal({
             <dl className="audit-event-card audit-event-metadata">
               <div>
                 <dt>Record type</dt>
-                <dd>{formatEntity(event.entityType)}</dd>
+                <dd>{auditEntityLabels[event.entityType]}</dd>
               </div>
               <div>
                 <dt>Operator</dt>

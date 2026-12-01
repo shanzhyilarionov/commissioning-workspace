@@ -1,8 +1,7 @@
-import { invoke } from "@tauri-apps/api/core";
-import { save } from "@tauri-apps/plugin-dialog";
 import { jsPDF } from "jspdf";
 import { autoTable, type CellInput } from "jspdf-autotable";
-import type { Project } from "../types/project";
+import { issuePriorityLabels, issueStatusLabels } from "../types/issue";
+import { projectStatusLabels, type Project } from "../types/project";
 import type { ReportingIdentity } from "../types/reportingIdentity";
 import type {
   ReportLinkedIssue,
@@ -10,15 +9,20 @@ import type {
   ReportTestItem,
   TestRecordReportBundle,
 } from "../types/report";
-import type { TestItemResult, TestRecordType } from "../types/testRecord";
+import { testItemResultLabels, testRecordTypeLabels } from "../types/testRecord";
+import { sanitizeFileName, savePdfDocument } from "./exportFiles";
 import {
   PAGE_MARGIN,
-  tableOptions,
-  tableEnd,
-  tableSectionHead,
-  drawTableSection,
+  displayText,
   drawPageNumbers,
   drawPdfTitle,
+  drawTableSection,
+  formatPdfDate,
+  formatPdfDateTime,
+  nameWithJobTitle,
+  tableEnd,
+  tableOptions,
+  tableSectionHead,
 } from "./pdfLayout";
 
 interface SaveTestRecordReportInput {
@@ -27,109 +31,16 @@ interface SaveTestRecordReportInput {
   reportingIdentity: ReportingIdentity;
 }
 
-function formatRecordType(recordType: TestRecordType): string {
-  return recordType === "checklist" ? "Checklist" : "Functional test";
-}
-
-function formatResult(result: TestItemResult): string {
-  switch (result) {
-    case "pass":
-      return "Pass";
-    case "fail":
-      return "Fail";
-    case "not_applicable":
-      return "N/A";
-    case "pending":
-      return "Pending";
-  }
-}
-
-function formatIssueStatus(status: ReportLinkedIssue["status"]): string {
-  switch (status) {
-    case "open":
-      return "Open";
-    case "in_progress":
-      return "In progress";
-    case "resolved":
-      return "Resolved";
-    case "closed":
-      return "Closed";
-  }
-}
-
-function formatIssuePriority(priority: ReportLinkedIssue["priority"]): string {
-  return priority.charAt(0).toUpperCase() + priority.slice(1);
-}
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) {
-    return "-";
-  }
-
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(value)
-    ? new Date(`${value}T00:00:00`)
-    : new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleDateString("en-CA", {
-    year: "numeric",
-    month: "short",
-    day: "2-digit",
-  });
-}
-
-function formatDateTime(value: string): string {
-  if (!value.trim()) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-
-  return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
-}
-
-function displayText(value: string | null | undefined): string {
-  const normalized = value?.trim();
-  return normalized || "-";
-}
-
-function identityNameWithTitle(
-  name: string,
-  identity: ReportingIdentity,
-): string {
-  const normalizedName = name.trim();
-  const title = identity.jobTitle.trim();
-  const isCurrentOperator =
-    normalizedName.localeCompare(identity.operatorName.trim(), undefined, {
-      sensitivity: "base",
-    }) === 0;
-
-  return title && normalizedName && isCurrentOperator
-    ? `${normalizedName}\n${title}`
-    : normalizedName;
-}
-
-function sanitizeFileName(value: string): string {
-  const normalized = value
-    .trim()
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
-    .replace(/\s+/g, " ")
-    .replace(/[. ]+$/g, "");
-
-  return (normalized || "commissioning-report").slice(0, 120);
-}
-
 function getLinkedIssueText(issue: ReportLinkedIssue | null): string {
   if (!issue) {
     return "-";
   }
 
   const details = [
-    formatIssuePriority(issue.priority),
-    formatIssueStatus(issue.status),
+    issuePriorityLabels[issue.priority],
+    issueStatusLabels[issue.status],
     issue.owner.trim() ? `Owner: ${issue.owner.trim()}` : null,
-    issue.dueDate ? `Due: ${formatDate(issue.dueDate)}` : null,
+    issue.dueDate ? `Due: ${formatPdfDate(issue.dueDate)}` : null,
   ].filter((value): value is string => value !== null);
 
   return `Issue: ${issue.title}\n${details.join(" | ")}`;
@@ -165,7 +76,7 @@ function drawInformation(
   const rows = [
     [
       "Project",
-      `${project.name}\nStatus: ${project.status.charAt(0).toUpperCase() + project.status.slice(1)}`,
+      `${project.name}\nStatus: ${projectStatusLabels[project.status]}`,
     ],
     ["Record ID", record.id],
   ];
@@ -196,7 +107,7 @@ function buildTableRows(items: ReportTestItem[]): string[][] {
       item.acceptanceCriteria.trim()
         ? `Acceptance: ${item.acceptanceCriteria.trim()}` : "",
     ].filter(Boolean).join("\n"),
-    formatResult(item.result),
+    testItemResultLabels[item.result],
     [
       item.notes.trim(),
       item.linkedIssue ? getLinkedIssueText(item.linkedIssue) : "",
@@ -212,11 +123,11 @@ function drawSignoff(
 ): void {
   const body: CellInput[][] = [
     [
-      [displayText(record.executedBy), formatDate(record.executionDate)].join("\n"),
+      [displayText(record.executedBy), formatPdfDate(record.executionDate)].join("\n"),
       displayText(record.witnessedBy),
       [
-        displayText(identityNameWithTitle(record.signedOffBy, reportingIdentity)),
-        formatDateTime(record.signedOffAt),
+        displayText(nameWithJobTitle(record.signedOffBy, reportingIdentity)),
+        formatPdfDateTime(record.signedOffAt),
       ].join("\n"),
     ],
     [{
@@ -242,7 +153,7 @@ function drawSignoff(
   });
 }
 
-export function createTestRecordReportPdf({
+function createTestRecordReportPdf({
   project,
   bundle,
   reportingIdentity,
@@ -257,7 +168,7 @@ export function createTestRecordReportPdf({
 
   document.setProperties({
     title: `${record.title} - Completion Report`,
-    subject: `${formatRecordType(record.recordType)} completion report`,
+    subject: `${testRecordTypeLabels[record.recordType]} completion report`,
     author: record.signedOffBy,
     creator: "Commissioning Workspace",
   });
@@ -265,7 +176,7 @@ export function createTestRecordReportPdf({
   drawPdfTitle(
     document,
     record.title.trim() || "Record Report",
-    `${formatRecordType(record.recordType)} completion report`.toUpperCase(),
+    `${testRecordTypeLabels[record.recordType]} completion report`.toUpperCase(),
     reportingIdentity.organization,
   );
   let y = drawInformation(document, project, record);
@@ -282,37 +193,18 @@ export function createTestRecordReportPdf({
   return document;
 }
 
-export async function saveTestRecordReport(
+export function saveTestRecordReport(
   input: SaveTestRecordReportInput,
 ): Promise<string | null> {
   const { project, bundle } = input;
-  const defaultFileName = `${sanitizeFileName(project.name)} - ${sanitizeFileName(
-    bundle.record.title,
-  )}.pdf`;
-  const path = await save({
-    title: "Save commissioning report",
-    defaultPath: defaultFileName,
-    filters: [
-      {
-        name: "PDF document",
-        extensions: ["pdf"],
-      },
-    ],
-  });
+  const fallbackName = "commissioning-report";
 
-  if (!path) {
-    return null;
-  }
-
-  const outputPath = path.toLowerCase().endsWith(".pdf") ? path : `${path}.pdf`;
-  const document = createTestRecordReportPdf(input);
-  const arrayBuffer = document.output("arraybuffer");
-  const bytes = Array.from(new Uint8Array(arrayBuffer));
-
-  await invoke("save_report_pdf", {
-    path: outputPath,
-    bytes,
-  });
-
-  return outputPath;
+  return savePdfDocument(
+    "Save commissioning report",
+    `${sanitizeFileName(project.name, fallbackName)} - ${sanitizeFileName(
+      bundle.record.title,
+      fallbackName,
+    )}.pdf`,
+    () => createTestRecordReportPdf(input),
+  );
 }

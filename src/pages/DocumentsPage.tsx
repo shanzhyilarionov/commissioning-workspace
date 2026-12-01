@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useState } from "react";
 
+import PagePlaceholder from "../components/PagePlaceholder";
 import ActionMenu from "../components/ActionMenu";
 import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
 import DocumentModal from "../components/DocumentModal";
@@ -17,6 +18,7 @@ import {
   updateProjectDocument,
 } from "../repositories/documentRepository";
 import type { Asset } from "../types/asset";
+import { formatDate } from "../services/format";
 import type {
   DocumentCategory,
   DocumentStatus,
@@ -25,6 +27,7 @@ import type {
 } from "../types/document";
 import type { Project } from "../types/project";
 import FilterSelect from "../components/FilterSelect";
+import { getErrorMessage } from "../services/errors";
 
 interface DocumentsPageProps {
   currentProject: Project;
@@ -130,39 +133,6 @@ function DocumentsPage({ currentProject }: DocumentsPageProps) {
     useState<string | null>(null);
 
   useEffect(() => {
-    function handleDocumentMouseDown(event: MouseEvent) {
-      const target = event.target;
-
-      if (
-        target instanceof Element &&
-        !target.closest("[data-project-action-menu]")
-      ) {
-        setOpenMenuDocumentId(null);
-      }
-    }
-
-    function handleDocumentKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setOpenMenuDocumentId(null);
-      }
-    }
-
-    document.addEventListener("mousedown", handleDocumentMouseDown);
-    document.addEventListener("keydown", handleDocumentKeyDown);
-
-    return () => {
-      document.removeEventListener(
-        "mousedown",
-        handleDocumentMouseDown,
-      );
-      document.removeEventListener(
-        "keydown",
-        handleDocumentKeyDown,
-      );
-    };
-  }, []);
-
-  useEffect(() => {
     let cancelled = false;
 
     async function loadDocuments() {
@@ -182,9 +152,7 @@ function DocumentsPage({ currentProject }: DocumentsPageProps) {
       } catch (error) {
         if (!cancelled) {
           setLoadError(
-            error instanceof Error
-              ? error.message
-              : "Failed to load documents.",
+            getErrorMessage(error, "Failed to load documents."),
           );
         }
       } finally {
@@ -301,9 +269,7 @@ function DocumentsPage({ currentProject }: DocumentsPageProps) {
       setIsDocumentModalOpen(true);
     } catch (error) {
       setActionError(
-        error instanceof Error
-          ? error.message
-          : "Failed to select a document.",
+        getErrorMessage(error, "Failed to select a document."),
       );
     }
   }
@@ -371,9 +337,7 @@ function DocumentsPage({ currentProject }: DocumentsPageProps) {
       });
     } catch (error) {
       setActionError(
-        error instanceof Error
-          ? error.message
-          : "Failed to open the document.",
+        getErrorMessage(error, "Failed to open the document."),
       );
     }
   }
@@ -386,9 +350,7 @@ function DocumentsPage({ currentProject }: DocumentsPageProps) {
       await revealItemInDir(document.storedPath);
     } catch (error) {
       setActionError(
-        error instanceof Error
-          ? error.message
-          : "Failed to reveal the document.",
+        getErrorMessage(error, "Failed to reveal the document."),
       );
     }
   }
@@ -437,9 +399,7 @@ function DocumentsPage({ currentProject }: DocumentsPageProps) {
       setDocumentToDelete(null);
     } catch (error) {
       setDocumentDeleteError(
-        error instanceof Error
-          ? error.message
-          : "Failed to delete the document.",
+        getErrorMessage(error, "Failed to delete the document."),
       );
     } finally {
       setIsDeletingDocument(false);
@@ -448,18 +408,13 @@ function DocumentsPage({ currentProject }: DocumentsPageProps) {
 
   if (isLoading) {
     return (
-      <section className="content-card placeholder">
-        <h3>Loading documents</h3>
-      </section>
+      <PagePlaceholder title="Loading documents" />
     );
   }
 
   if (loadError) {
     return (
-      <section className="content-card placeholder">
-        <h3>Unable to load documents</h3>
-        <p>{loadError}</p>
-      </section>
+      <PagePlaceholder title="Unable to load documents" message={loadError} />
     );
   }
 
@@ -619,9 +574,7 @@ function DocumentsPage({ currentProject }: DocumentsPageProps) {
                       </td>
                       <td>{formatFileSize(document.fileSize)}</td>
                       <td className="project-updated-cell">
-                        {new Date(
-                          document.updatedAt,
-                        ).toLocaleDateString("en-CA")}
+                        {formatDate(document.updatedAt)}
                       </td>
                       <td className="table-action-cell">
                         <div className="project-row-actions">

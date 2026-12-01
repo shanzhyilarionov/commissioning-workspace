@@ -1,30 +1,30 @@
-import { invoke } from "@tauri-apps/api/core";
-import { save } from "@tauri-apps/plugin-dialog";
 import { jsPDF } from "jspdf";
 import { autoTable, type CellInput } from "jspdf-autotable";
 import type { ReportingIdentity } from "../types/reportingIdentity";
-import type { CommissioningStage } from "../types/system";
+import { commissioningStageLabels } from "../types/system";
+import { testRecordTypeLabels } from "../types/testRecord";
 import type {
   TurnoverPackage,
   TurnoverTestRecordSnapshot,
 } from "../types/turnover";
+import { sanitizeFileName, savePdfDocument } from "./exportFiles";
+import { toTitleCaseLabel } from "./format";
 import {
   PAGE_MARGIN,
-  tableOptions,
-  tableEnd,
-  ensureVerticalSpace,
-  drawTableSection,
+  displayText,
   drawPageNumbers,
   drawPdfTitle,
+  drawTableSection,
+  ensureVerticalSpace,
+  formatPdfDate,
+  formatPdfDateTime,
+  nameWithJobTitle,
+  tableEnd,
+  tableOptions,
 } from "./pdfLayout";
 
 interface SaveTurnoverPackageInput {
   turnoverPackage: TurnoverPackage;
-}
-
-function displayText(value: string | null | undefined): string {
-  const normalized = value?.trim();
-  return normalized || "-";
 }
 
 function packageReportingIdentity(
@@ -39,84 +39,8 @@ function packageReportingIdentity(
   );
 }
 
-function preparedByWithTitle(
-  turnoverPackage: TurnoverPackage,
-  identity: ReportingIdentity,
-): string {
-  const preparedBy = turnoverPackage.preparedBy.trim();
-  const title = identity.jobTitle.trim();
-  const isCurrentOperator =
-    preparedBy.localeCompare(identity.operatorName.trim(), undefined, {
-      sensitivity: "base",
-    }) === 0;
-
-  return title && preparedBy && isCurrentOperator
-    ? `${preparedBy}\n${title}`
-    : preparedBy;
-}
-
-function formatDate(value: string | null | undefined): string {
-  if (!value) {
-    return "-";
-  }
-
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(value)
-    ? new Date(`${value}T00:00:00`)
-    : new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleDateString("en-CA", {
-    year: "numeric",
-    month: "short",
-    day: "2-digit",
-  });
-}
-
-function formatLabel(value: string): string {
-  return value
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value?.trim()) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-
-  return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
-}
-
 function packageTitle(turnoverPackage: TurnoverPackage): string {
   return turnoverPackage.packageNumber.trim() || "Turnover Package";
-}
-
-function formatStage(stage: CommissioningStage): string {
-  switch (stage) {
-    case "not_started":
-      return "Not started";
-    case "in_progress":
-      return "In progress";
-    case "ready":
-      return "Ready";
-    case "commissioned":
-      return "Commissioned";
-    case "handed_over":
-      return "Handed over";
-  }
-}
-
-function sanitizeFileName(value: string): string {
-  const normalized = value
-    .trim()
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
-    .replace(/\s+/g, " ")
-    .replace(/[. ]+$/g, "");
-
-  return (normalized || "turnover-package").slice(0, 120);
 }
 
 function drawPackageDetails(
@@ -136,19 +60,19 @@ function drawPackageDetails(
     { content: displayText(value), colSpan: 3 },
   ];
   const rows: CellInput[][] = [
-    fullRow("Project", `${snapshot.project.name}\nStatus: ${formatLabel(snapshot.project.status)}`),
+    fullRow("Project", `${snapshot.project.name}\nStatus: ${toTitleCaseLabel(snapshot.project.status)}`),
     fullRow(
-      formatLabel(snapshot.scope.kind),
+      toTitleCaseLabel(snapshot.scope.kind),
       [snapshot.scope.code, snapshot.scope.name].filter(Boolean).join(" - "),
     ),
     [
       "Revision", displayText(turnoverPackage.revision),
       "Status", turnoverPackage.status.toUpperCase(),
     ],
-    fullRow("Issued", formatDateTime(turnoverPackage.generatedAt)),
+    fullRow("Issued", formatPdfDateTime(turnoverPackage.generatedAt)),
     fullRow(
       "Stage",
-      `${formatStage(turnoverPackage.stageAtGeneration)} | Current blockers: ${turnoverPackage.blockerCount}`,
+      `${commissioningStageLabels[turnoverPackage.stageAtGeneration]} | Current blockers: ${turnoverPackage.blockerCount}`,
     ),
   ];
 
@@ -175,7 +99,7 @@ function drawPackageDetails(
     rows.push(fullRow("Notes", turnoverPackage.notes));
   }
   if (turnoverPackage.status === "void") {
-    rows.push(fullRow("Voided", formatDateTime(turnoverPackage.voidedAt)));
+    rows.push(fullRow("Voided", formatPdfDateTime(turnoverPackage.voidedAt)));
     rows.push(fullRow("Reason", turnoverPackage.voidReason));
   }
 
@@ -223,16 +147,16 @@ function drawPackageContents(
     "Readiness blockers",
     ["Item", "Status", "Detail"],
     snapshot.readiness.blockers.map((blocker) => [
-      `${blocker.title}\n${formatLabel(blocker.type)}`,
-      formatLabel(blocker.status), blocker.detail,
+      `${blocker.title}\n${toTitleCaseLabel(blocker.type)}`,
+      toTitleCaseLabel(blocker.status), blocker.detail,
     ]),
     startY,
     [52, 28, 0],
   );
 
   const stageRows = snapshot.readiness.stageRecords.map((record) => [
-    `${formatStage(record.fromStage)} to ${formatStage(record.toStage)}${record.forced ? "\nFORCED" : ""}`,
-    [displayText(record.recordedBy), formatDateTime(record.createdAt)].join("\n"),
+    `${commissioningStageLabels[record.fromStage]} to ${commissioningStageLabels[record.toStage]}${record.forced ? "\nFORCED" : ""}`,
+    [displayText(record.recordedBy), formatPdfDateTime(record.createdAt)].join("\n"),
     [
       displayText(record.reason),
       `Blockers at transition: ${record.blockerCount}`,
@@ -269,7 +193,7 @@ function drawPackageContents(
             [asset.subsystemCode, asset.subsystemName].filter(Boolean).join(" - "),
           )]
         : []),
-      formatLabel(asset.status),
+      toTitleCaseLabel(asset.status),
     ]),
     y,
     showSubsystem ? [25, 0, 29, 39, 27] : [28, 0, 36, 28],
@@ -283,16 +207,16 @@ function drawPackageContents(
       displayText(record.assetTag),
       [
         record.title,
-        record.recordType === "checklist" ? "Checklist" : "Functional test",
+        testRecordTypeLabels[record.recordType],
         record.completionNotes.trim() ? `Notes: ${record.completionNotes.trim()}` : "",
       ].filter(Boolean).join("\n"),
       testResult(record),
       [
-        displayText(record.executedBy), formatDate(record.executionDate),
+        displayText(record.executedBy), formatPdfDate(record.executionDate),
         record.witnessedBy.trim() ? `Witness: ${record.witnessedBy.trim()}` : "",
       ].filter(Boolean).join("\n"),
       record.signedOffAt
-        ? [record.signedOffBy.trim() || "Signed", formatDateTime(record.signedOffAt)].join("\n")
+        ? [record.signedOffBy.trim() || "Signed", formatPdfDateTime(record.signedOffAt)].join("\n")
         : ["Unsigned", record.signedOffBy.trim()].filter(Boolean).join("\n"),
     ]),
     y,
@@ -304,8 +228,8 @@ function drawPackageContents(
     "Issues and exceptions",
     ["Asset", "Issue", "Priority", "Status", "Owner / Due"],
     snapshot.issues.map((issue) => [
-      displayText(issue.assetTag), issue.title, formatLabel(issue.priority), formatLabel(issue.status),
-      [issue.owner.trim(), issue.dueDate ? formatDate(issue.dueDate) : ""]
+      displayText(issue.assetTag), issue.title, toTitleCaseLabel(issue.priority), toTitleCaseLabel(issue.status),
+      [issue.owner.trim(), issue.dueDate ? formatPdfDate(issue.dueDate) : ""]
         .filter(Boolean).join("\n") || "-",
     ]),
     y,
@@ -320,12 +244,12 @@ function drawPackageContents(
       projectDocument.assetTag || "Project",
       [
         projectDocument.title,
-        formatLabel(projectDocument.category),
+        toTitleCaseLabel(projectDocument.category),
         `File: ${displayText(projectDocument.originalFileName)}`,
         projectDocument.requiredForReadiness ? "Required for readiness" : "Supporting document",
       ].join("\n"),
       displayText(projectDocument.revision),
-      formatLabel(projectDocument.status),
+      toTitleCaseLabel(projectDocument.status),
     ]),
     y,
     [28, 0, 18, 30],
@@ -336,10 +260,10 @@ function drawPackageContents(
     "Audit trail",
     ["Date / Operator", "Record / Action", "Reason"],
     (snapshot.auditEvents ?? []).map((event) => [
-      [formatDateTime(event.createdAt), displayText(event.actor)].join("\n"),
+      [formatPdfDateTime(event.createdAt), displayText(event.actor)].join("\n"),
       [
-        `${formatLabel(event.entityType)}: ${displayText(event.entityLabel)}`,
-        formatLabel(event.action),
+        `${toTitleCaseLabel(event.entityType)}: ${displayText(event.entityLabel)}`,
+        toTitleCaseLabel(event.action),
       ].join("\n"),
       displayText(event.reason),
     ]),
@@ -353,7 +277,7 @@ function drawPackageContents(
     startY: ensureVerticalSpace(document, y, 25),
     head: [["Prepared by", "Approved by"]],
     body: [[
-      displayText(preparedByWithTitle(turnoverPackage, identity)),
+      displayText(nameWithJobTitle(turnoverPackage.preparedBy, identity)),
       displayText(turnoverPackage.approvedBy),
     ]],
     columnStyles: {
@@ -386,38 +310,17 @@ export function createTurnoverPackagePdf(
   return document;
 }
 
-export async function saveTurnoverPackagePdf({
+export function saveTurnoverPackagePdf({
   turnoverPackage,
 }: SaveTurnoverPackageInput): Promise<string | null> {
-  const defaultFileName = `${sanitizeFileName(
-    turnoverPackage.packageNumber,
-  )} - Rev ${sanitizeFileName(turnoverPackage.revision)}${
-    turnoverPackage.status === "void" ? " - VOID" : ""
-  }.pdf`;
-  const path = await save({
-    title: "Save turnover package",
-    defaultPath: defaultFileName,
-    filters: [
-      {
-        name: "PDF document",
-        extensions: ["pdf"],
-      },
-    ],
-  });
+  const fallbackName = "turnover-package";
 
-  if (!path) {
-    return null;
-  }
-
-  const outputPath = path.toLowerCase().endsWith(".pdf") ? path : `${path}.pdf`;
-  const document = createTurnoverPackagePdf(turnoverPackage);
-  const arrayBuffer = document.output("arraybuffer");
-  const bytes = Array.from(new Uint8Array(arrayBuffer));
-
-  await invoke("save_report_pdf", {
-    path: outputPath,
-    bytes,
-  });
-
-  return outputPath;
+  return savePdfDocument(
+    "Save turnover package",
+    `${sanitizeFileName(turnoverPackage.packageNumber, fallbackName)} - Rev ${sanitizeFileName(
+      turnoverPackage.revision,
+      fallbackName,
+    )}${turnoverPackage.status === "void" ? " - VOID" : ""}.pdf`,
+    () => createTurnoverPackagePdf(turnoverPackage),
+  );
 }

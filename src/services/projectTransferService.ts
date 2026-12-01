@@ -1,44 +1,30 @@
 import { invoke } from "@tauri-apps/api/core";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { closeDatabase, getDatabase } from "./database";
+import { chooseSavePath, fileNameTimestamp } from "./exportFiles";
 import type {
   ProjectPackageImportSummary,
   ProjectPackageInspection,
   ProjectPackageSummary,
 } from "../types/projectTransfer";
 
-function defaultProjectPackageFileName(projectCount: number): string {
-  const timestamp = new Date()
-    .toISOString()
-    .replace("T", " ")
-    .replace(/:/g, "-")
-    .slice(0, 19);
-  const label = projectCount === 1 ? "Project" : `${projectCount} Projects`;
-  return `Commissioning Workspace - ${label} - ${timestamp}.cwp`;
-}
-
 export async function chooseAndCreateProjectPackage(
   projectIds: string[],
 ): Promise<ProjectPackageSummary | null> {
-  const selectedPath = await save({
+  const label =
+    projectIds.length === 1 ? "Project" : `${projectIds.length} Projects`;
+  const outputPath = await chooseSavePath({
     title: "Export projects",
-    defaultPath: defaultProjectPackageFileName(projectIds.length),
-    filters: [
-      {
-        name: "Commissioning Workspace project package",
-        extensions: ["cwp"],
-      },
-    ],
+    defaultFileName: `Commissioning Workspace - ${label} - ${fileNameTimestamp()}.cwp`,
+    filterName: "Commissioning Workspace project package",
+    extension: "cwp",
   });
 
-  if (!selectedPath) {
+  if (!outputPath) {
     return null;
   }
 
-  const outputPath = selectedPath.toLowerCase().endsWith(".cwp")
-    ? selectedPath
-    : `${selectedPath}.cwp`;
   await closeDatabase();
 
   try {

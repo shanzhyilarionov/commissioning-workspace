@@ -16,6 +16,25 @@ export type TestItemResult =
   | "fail"
   | "not_applicable";
 
+export const testRecordTypeLabels: Record<TestRecordType, string> = {
+  checklist: "Checklist",
+  functional_test: "Functional test",
+};
+
+export const testRecordStatusLabels: Record<TestRecordStatus, string> = {
+  not_started: "Not started",
+  in_progress: "In progress",
+  completed: "Completed",
+  blocked: "Blocked",
+};
+
+export const testItemResultLabels: Record<TestItemResult, string> = {
+  pending: "Pending",
+  pass: "Pass",
+  fail: "Fail",
+  not_applicable: "N/A",
+};
+
 export interface TestRecord {
   id: string;
   projectId: string;

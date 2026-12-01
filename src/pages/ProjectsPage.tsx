@@ -4,10 +4,12 @@ import FixedHeaderTable from "../components/FixedHeaderTable";
 import ListToolbar from "../components/ListToolbar";
 import TablePage from "../components/TablePage";
 
-import type {
-  Project,
-  ProjectStatus,
+import {
+  projectStatusLabels,
+  type Project,
+  type ProjectStatus,
 } from "../types/project";
+import { formatDate } from "../services/format";
 import FilterSelect from "../components/FilterSelect";
 
 interface ProjectsPageProps {
@@ -24,10 +26,6 @@ interface ProjectsPageProps {
 }
 
 type ProjectStatusFilter = "all" | ProjectStatus;
-
-function formatProjectStatus(status: ProjectStatus) {
-  return status.charAt(0).toUpperCase() + status.slice(1);
-}
 
 function ProjectsPage({
   projects,
@@ -163,146 +161,144 @@ function ProjectsPage({
           ariaLabel="Projects"
           header={
             <tr>
-                            <th>Name</th>
-                            <th>Client</th>
-                            <th>Location</th>
-                            <th className="status-column">Status</th>
-                            <th>Updated</th>
-                            <th aria-label="Project actions" />
-                          </tr>
+              <th>Name</th>
+              <th>Client</th>
+              <th>Location</th>
+              <th className="status-column">Status</th>
+              <th>Updated</th>
+              <th aria-label="Project actions" />
+            </tr>
           }
           body={
             <>
               {filteredProjects.map((project) => {
-                              const isCurrentProject =
-                                project.id === currentProjectId;
+                const isCurrentProject =
+                  project.id === currentProjectId;
 
-                              const isChangingStatus =
-                                project.id === changingProjectStatusId;
+                const isChangingStatus =
+                  project.id === changingProjectStatusId;
 
-                              const isMenuOpen =
-                                project.id === openMenuProjectId;
+                const isMenuOpen =
+                  project.id === openMenuProjectId;
 
-                              const isArchived =
-                                project.status === "archived";
+                const isArchived =
+                  project.status === "archived";
 
-                              return (
-                                <tr
-                                  key={project.id}
-                                  className={
-                                    isCurrentProject
-                                      ? "current-project-row"
-                                      : undefined
-                                  }
-                                  aria-current={isCurrentProject || undefined}
-                                >
-                                  <td>
-                                    <strong>{project.name}</strong>
-                                  </td>
+                return (
+                  <tr
+                    key={project.id}
+                    className={
+                      isCurrentProject
+                        ? "current-project-row"
+                        : undefined
+                    }
+                    aria-current={isCurrentProject || undefined}
+                  >
+                    <td>
+                      <strong>{project.name}</strong>
+                    </td>
 
-                                  <td>{project.client || "-"}</td>
+                    <td>{project.client || "-"}</td>
 
-                                  <td>{project.location || "-"}</td>
+                    <td>{project.location || "-"}</td>
 
-                                  <td className="status-cell">
-                                    <span
-                                      className={`status-badge ${project.status}`}
-                                    >
-                                      {formatProjectStatus(project.status)}
-                                    </span>
-                                  </td>
+                    <td className="status-cell">
+                      <span
+                        className={`status-badge ${project.status}`}
+                      >
+                        {projectStatusLabels[project.status]}
+                      </span>
+                    </td>
 
-                                  <td className="project-updated-cell">
-                                    {new Date(
-                                      project.updatedAt,
-                                    ).toLocaleDateString("en-CA")}
-                                  </td>
+                    <td className="project-updated-cell">
+                      {formatDate(project.updatedAt)}
+                    </td>
 
-                                  <td className="table-action-cell">
-                                    <div className="project-row-actions">
-                                      <button
-                                        className={
-                                          isCurrentProject
-                                            ? "row-action-button project-open-placeholder"
-                                            : "row-action-button"
-                                        }
-                                        type="button"
-                                        disabled={
-                                          isChangingStatus ||
-                                          isCurrentProject
-                                        }
-                                        aria-hidden={isCurrentProject}
-                                        tabIndex={isCurrentProject ? -1 : 0}
-                                        onClick={() => {
-                                          if (!isCurrentProject) {
-                                            onSelectProject(project.id);
-                                          }
-                                        }}
-                                      >
-                                        Open
-                                      </button>
+                    <td className="table-action-cell">
+                      <div className="project-row-actions">
+                        <button
+                          className={
+                            isCurrentProject
+                              ? "row-action-button project-open-placeholder"
+                              : "row-action-button"
+                          }
+                          type="button"
+                          disabled={
+                            isChangingStatus ||
+                            isCurrentProject
+                          }
+                          aria-hidden={isCurrentProject}
+                          tabIndex={isCurrentProject ? -1 : 0}
+                          onClick={() => {
+                            if (!isCurrentProject) {
+                              onSelectProject(project.id);
+                            }
+                          }}
+                        >
+                          Open
+                        </button>
 
-                                      <button
-                                        className="row-action-button"
-                                        type="button"
-                                        disabled={isChangingStatus}
-                                        onClick={() =>
-                                          onEditProject(project)
-                                        }
-                                      >
-                                        Edit
-                                      </button>
+                        <button
+                          className="row-action-button"
+                          type="button"
+                          disabled={isChangingStatus}
+                          onClick={() =>
+                            onEditProject(project)
+                          }
+                        >
+                          Edit
+                        </button>
 
-                                      <ActionMenu
-                                        ariaLabel={`More actions for ${project.name}`}
-                                        disabled={isChangingStatus}
-                                        isOpen={isMenuOpen}
-                                        onOpenChange={(isOpen) =>
-                                          setOpenMenuProjectId(
-                                            isOpen ? project.id : null,
-                                          )
-                                        }
-                                      >
-                                        {isArchived ? (
-                                          <button
-                                            className="project-menu-item"
-                                            type="button"
-                                            role="menuitem"
-                                            onClick={() =>
-                                              onRestoreProject(project)
-                                            }
-                                          >
-                                            Restore project
-                                          </button>
-                                        ) : (
-                                          <button
-                                            className="project-menu-item"
-                                            type="button"
-                                            role="menuitem"
-                                            onClick={() =>
-                                              onArchiveProject(project)
-                                            }
-                                          >
-                                            Archive project
-                                          </button>
-                                        )}
+                        <ActionMenu
+                          ariaLabel={`More actions for ${project.name}`}
+                          disabled={isChangingStatus}
+                          isOpen={isMenuOpen}
+                          onOpenChange={(isOpen) =>
+                            setOpenMenuProjectId(
+                              isOpen ? project.id : null,
+                            )
+                          }
+                        >
+                          {isArchived ? (
+                            <button
+                              className="project-menu-item"
+                              type="button"
+                              role="menuitem"
+                              onClick={() =>
+                                onRestoreProject(project)
+                              }
+                            >
+                              Restore project
+                            </button>
+                          ) : (
+                            <button
+                              className="project-menu-item"
+                              type="button"
+                              role="menuitem"
+                              onClick={() =>
+                                onArchiveProject(project)
+                              }
+                            >
+                              Archive project
+                            </button>
+                          )}
 
-                                        <button
-                                          className="project-menu-item danger"
-                                          type="button"
-                                          role="menuitem"
-                                          onClick={() =>
-                                            onDeleteProject(project)
-                                          }
-                                        >
-                                          Delete project
-                                        </button>
-                                      </ActionMenu>
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })}
+                          <button
+                            className="project-menu-item danger"
+                            type="button"
+                            role="menuitem"
+                            onClick={() =>
+                              onDeleteProject(project)
+                            }
+                          >
+                            Delete project
+                          </button>
+                        </ActionMenu>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </>
           }
         />

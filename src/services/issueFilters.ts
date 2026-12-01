@@ -4,7 +4,7 @@ import type {
   IssueStatusFilter,
 } from "../types/navigation";
 
-export function isIssueActive(issue: Pick<Issue, "status">): boolean {
+function isIssueActive(issue: Pick<Issue, "status">): boolean {
   return issue.status === "open" || issue.status === "in_progress";
 }
 
