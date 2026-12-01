@@ -449,14 +449,18 @@ function SystemManagementPage({
     void loadReadinessReview(target);
   }
 
+  function closeReadinessReview() {
+    setReviewTarget(null);
+    setReadinessReview(null);
+    setReviewError(null);
+  }
+
   function handleCloseReadinessReview() {
     if (isLoadingReview) {
       return;
     }
 
-    setReviewTarget(null);
-    setReadinessReview(null);
-    setReviewError(null);
+    closeReadinessReview();
   }
 
   async function handleTransitionStage(input: StageTransitionInput) {
@@ -464,13 +468,15 @@ function SystemManagementPage({
       return;
     }
 
-    const nextReview = await transitionStructureStage(
+    await transitionStructureStage(
       reviewTarget.kind,
       reviewTarget.structureId,
       input,
     );
 
-    setReadinessReview(nextReview);
+    // Each stage change is a separate review: close after recording it
+    // instead of rolling straight into the next stage.
+    closeReadinessReview();
     await refreshStructureData();
     await refreshProgress();
   }
@@ -483,9 +489,7 @@ function SystemManagementPage({
         onViewAssets(selectedSystem.id, selectedSystem.id);
       }
 
-      setReviewTarget(null);
-      setReadinessReview(null);
-      setReviewError(null);
+      closeReadinessReview();
       return;
     }
 
@@ -509,9 +513,7 @@ function SystemManagementPage({
       });
     }
 
-    setReviewTarget(null);
-    setReadinessReview(null);
-    setReviewError(null);
+    closeReadinessReview();
   }
 
   async function handleSaveStructure(input: StructureInput) {

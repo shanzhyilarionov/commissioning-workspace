@@ -7,6 +7,7 @@ mod migrations;
 mod project_deletion;
 mod project_transfer;
 mod storage;
+mod transactions;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -34,7 +35,8 @@ pub fn run() {
             backup::inspect_workspace_backup,
             backup::restore_workspace_backup,
             backup::run_automatic_workspace_backup,
-            backup::open_workspace_backup_directory
+            backup::open_workspace_backup_directory,
+            transactions::execute_transaction
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

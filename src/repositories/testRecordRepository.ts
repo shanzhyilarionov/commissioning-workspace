@@ -1,9 +1,6 @@
-import { getDatabase } from "../services/database";
+import { executeTransaction, getDatabase } from "../services/database";
 import { assertAssetBelongsToProject } from "./assetRepository";
-import {
-  clearAuditOperationContext,
-  setAuditOperationContext,
-} from "./auditRepository";
+import { withAuditOperationContext } from "./auditRepository";
 import type { IssueStatus } from "../types/issue";
 import type {
   TestItem,
@@ -518,50 +515,45 @@ export async function completeTestRecord(
 
   const signedOffAt = new Date().toISOString();
 
-  await database.execute("BEGIN IMMEDIATE");
-
-  try {
-    await setAuditOperationContext({
-      action: "signed",
-      actor: signedOffBy,
-      reason: completionNotes,
-    });
-
-    const result = await database.execute(
-      `
-        UPDATE test_records
-        SET
-          executed_by = $1,
-          witnessed_by = $2,
-          execution_date = $3,
-          signed_off_by = $4,
-          signed_off_at = $5,
-          completion_notes = $6,
-          updated_at = $5
-        WHERE id = $7
-          AND signed_off_at IS NULL
-      `,
+  await executeTransaction(
+    withAuditOperationContext(
+      {
+        action: "signed",
+        actor: signedOffBy,
+        reason: completionNotes,
+      },
       [
-        executedBy,
-        witnessedBy,
-        executionDate,
-        signedOffBy,
-        signedOffAt,
-        completionNotes,
-        testRecordId,
+        {
+          query: `
+            UPDATE test_records
+            SET
+              executed_by = $1,
+              witnessed_by = $2,
+              execution_date = $3,
+              signed_off_by = $4,
+              signed_off_at = $5,
+              completion_notes = $6,
+              updated_at = $5
+            WHERE id = $7
+              AND signed_off_at IS NULL
+          `,
+          values: [
+            executedBy,
+            witnessedBy,
+            executionDate,
+            signedOffBy,
+            signedOffAt,
+            completionNotes,
+            testRecordId,
+          ],
+          expectedRowsAffected: {
+            count: 1,
+            message: "This record was already signed.",
+          },
+        },
       ],
-    );
-
-    if (result.rowsAffected !== 1) {
-      throw new Error("This record was already signed.");
-    }
-
-    await clearAuditOperationContext();
-    await database.execute("COMMIT");
-  } catch (error) {
-    await database.execute("ROLLBACK");
-    throw error;
-  }
+    ),
+  );
 
   return getTestRecordById(testRecordId);
 }
@@ -592,84 +584,70 @@ export async function reopenTestRecord(
     items,
   };
 
-  const database = await getDatabase();
   const updatedAt = new Date().toISOString();
   const revisionId = crypto.randomUUID();
 
-  await database.execute("BEGIN IMMEDIATE");
-
-  try {
-    const revisionRows = await database.select<{
-      next_revision: number;
-    }[]>(
-      `
-        SELECT COALESCE(MAX(revision_number), 0) + 1 AS next_revision
-        FROM test_record_revisions
-        WHERE test_record_id = $1
-      `,
-      [testRecordId],
-    );
-    const revisionNumber = Number(
-      revisionRows[0]?.next_revision ?? 1,
-    );
-
-    await setAuditOperationContext({
-      action: "reopened",
-      actor: reopenedBy,
-      reason,
-    });
-
-    await database.execute(
-      `
-        INSERT INTO test_record_revisions (
-          id,
-          project_id,
-          test_record_id,
-          revision_number,
-          snapshot_json,
-          reopened_by,
-          reopen_reason,
-          created_at
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-      `,
-      [
-        revisionId,
-        existingTestRecord.projectId,
-        testRecordId,
-        revisionNumber,
-        JSON.stringify(snapshot),
-        reopenedBy,
+  await executeTransaction(
+    withAuditOperationContext(
+      {
+        action: "reopened",
+        actor: reopenedBy,
         reason,
-        updatedAt,
+      },
+      [
+        {
+          query: `
+            INSERT INTO test_record_revisions (
+              id,
+              project_id,
+              test_record_id,
+              revision_number,
+              snapshot_json,
+              reopened_by,
+              reopen_reason,
+              created_at
+            )
+            SELECT
+              $1,
+              $2,
+              $3,
+              COALESCE(MAX(revision_number), 0) + 1,
+              $4,
+              $5,
+              $6,
+              $7
+            FROM test_record_revisions
+            WHERE test_record_id = $3
+          `,
+          values: [
+            revisionId,
+            existingTestRecord.projectId,
+            testRecordId,
+            JSON.stringify(snapshot),
+            reopenedBy,
+            reason,
+            updatedAt,
+          ],
+        },
+        {
+          query: `
+            UPDATE test_records
+            SET
+              signed_off_by = '',
+              signed_off_at = NULL,
+              updated_at = $1
+            WHERE id = $2
+              AND signed_off_at = $3
+          `,
+          values: [updatedAt, testRecordId, existingTestRecord.signedOffAt],
+          expectedRowsAffected: {
+            count: 1,
+            message: "The record changed while it was being reopened.",
+          },
+        },
       ],
-    );
-
-    const result = await database.execute(
-      `
-        UPDATE test_records
-        SET
-          signed_off_by = '',
-          signed_off_at = NULL,
-          updated_at = $1
-        WHERE id = $2
-          AND signed_off_at = $3
-      `,
-      [updatedAt, testRecordId, existingTestRecord.signedOffAt],
-    );
-
-    if (result.rowsAffected !== 1) {
-      throw new Error(
-        "The record changed while it was being reopened.",
-      );
-    }
-
-    await clearAuditOperationContext();
-    await database.execute("COMMIT");
-  } catch (error) {
-    await database.execute("ROLLBACK");
-    throw error;
-  }
+    ),
+  );
 
   return getTestRecordById(testRecordId);
 }

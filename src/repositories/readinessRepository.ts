@@ -1,8 +1,5 @@
-import { getDatabase } from "../services/database";
-import {
-  clearAuditOperationContext,
-  setAuditOperationContext,
-} from "./auditRepository";
+import { executeTransaction, getDatabase } from "../services/database";
+import { withAuditOperationContext } from "./auditRepository";
 import type {
   ReadinessBlocker,
   ReadinessStageRecord,
@@ -496,7 +493,7 @@ export async function transitionStructureStage(
   kind: StructureKind,
   structureId: string,
   input: StageTransitionInput,
-): Promise<StructureReadinessReview> {
+): Promise<void> {
   const review = await getStructureReadinessReview(kind, structureId);
   const expectedTarget = nextStage[review.stage];
   const recordedBy = input.recordedBy.trim();
@@ -525,7 +522,6 @@ export async function transitionStructureStage(
     throw new Error("A reason is required for a forced transition.");
   }
 
-  const database = await getDatabase();
   const table = kind === "system" ? "systems" : "subsystems";
   const timestamp = new Date().toISOString();
   const forced = readinessRequired && hasBlockers && input.force;
@@ -533,66 +529,59 @@ export async function transitionStructureStage(
   const systemId = kind === "system" ? structureId : null;
   const subsystemId = kind === "subsystem" ? structureId : null;
 
-  await database.execute("BEGIN IMMEDIATE");
-
-  try {
-    await setAuditOperationContext({
-      action: "stage_advanced",
-      actor: recordedBy,
-      reason,
-    });
-
-    const updateResult = await database.execute(
-      `
-        UPDATE ${table}
-        SET commissioning_stage = $1, updated_at = $2
-        WHERE id = $3 AND commissioning_stage = $4
-      `,
-      [input.targetStage, timestamp, structureId, review.stage],
-    );
-
-    if (updateResult.rowsAffected !== 1) {
-      throw new Error("The commissioning stage changed while it was being reviewed.");
-    }
-
-    await database.execute(
-      `
-        INSERT INTO readiness_stage_records (
-          id,
-          system_id,
-          subsystem_id,
-          from_stage,
-          to_stage,
-          recorded_by,
-          reason,
-          is_forced,
-          blocker_count,
-          blockers_json,
-          created_at
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-      `,
-      [
-        recordId,
-        systemId,
-        subsystemId,
-        review.stage,
-        input.targetStage,
-        recordedBy,
+  await executeTransaction(
+    withAuditOperationContext(
+      {
+        action: "stage_advanced",
+        actor: recordedBy,
         reason,
-        forced ? 1 : 0,
-        review.blockers.length,
-        JSON.stringify(review.blockers),
-        timestamp,
+      },
+      [
+        {
+          query: `
+            UPDATE ${table}
+            SET commissioning_stage = $1, updated_at = $2
+            WHERE id = $3 AND commissioning_stage = $4
+          `,
+          values: [input.targetStage, timestamp, structureId, review.stage],
+          expectedRowsAffected: {
+            count: 1,
+            message:
+              "The commissioning stage changed while it was being reviewed.",
+          },
+        },
+        {
+          query: `
+            INSERT INTO readiness_stage_records (
+              id,
+              system_id,
+              subsystem_id,
+              from_stage,
+              to_stage,
+              recorded_by,
+              reason,
+              is_forced,
+              blocker_count,
+              blockers_json,
+              created_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          `,
+          values: [
+            recordId,
+            systemId,
+            subsystemId,
+            review.stage,
+            input.targetStage,
+            recordedBy,
+            reason,
+            forced ? 1 : 0,
+            review.blockers.length,
+            JSON.stringify(review.blockers),
+            timestamp,
+          ],
+        },
       ],
-    );
-
-    await clearAuditOperationContext();
-    await database.execute("COMMIT");
-  } catch (error) {
-    await database.execute("ROLLBACK");
-    throw error;
-  }
-
-  return getStructureReadinessReview(kind, structureId);
+    ),
+  );
 }

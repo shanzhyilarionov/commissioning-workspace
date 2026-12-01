@@ -719,6 +719,15 @@ function TestRecordDetailPage({
                     ) + 1;
                   const isCreatingIssue =
                     creatingIssueTestItemId === testItem.id;
+                  const issueActionLabel = testItem.linkedIssueStatus
+                    ? "Issue linked"
+                    : isCreatingIssue
+                      ? "Creating..."
+                      : "Create issue";
+                  const canCreateIssue =
+                    !testItem.linkedIssueStatus && testItem.result === "fail";
+                  const hasIssueAction =
+                    Boolean(testItem.linkedIssueStatus) || canCreateIssue;
 
                   return (
                     <tr
@@ -750,32 +759,50 @@ function TestRecordDetailPage({
 
                       <td className="table-action-cell">
                         <div className="project-row-actions">
-                          {testItem.linkedIssueStatus ? (
-                            <button
-                              className="row-action-button test-item-issue-action"
-                              type="button"
-                              disabled
-                              title={`Linked issue status: ${issueStatusLabels[testItem.linkedIssueStatus]}`}
-                            >
-                              Issue linked
-                            </button>
-                          ) : testItem.result === "fail" ? (
-                            <button
-                              className="row-action-button test-item-issue-action"
-                              type="button"
-                              disabled={
-                                isSignedOff ||
-                                creatingIssueTestItemId !== null
-                              }
-                              onClick={() => {
-                                void handleCreateIssue(testItem);
-                              }}
-                            >
-                              {isCreatingIssue
-                                ? "Creating..."
-                                : "Create issue"}
-                            </button>
-                          ) : null}
+                          {/* Rendered on every row, invisible when there is
+                              no issue action, so Edit and More actions stay
+                              in the same place on every row. */}
+                          <button
+                            className={`row-action-button test-item-issue-action${hasIssueAction ? "" : " is-placeholder"}`}
+                            type="button"
+                            aria-hidden={hasIssueAction ? undefined : true}
+                            tabIndex={hasIssueAction ? undefined : -1}
+                            disabled={
+                              !canCreateIssue ||
+                              isSignedOff ||
+                              creatingIssueTestItemId !== null
+                            }
+                            title={
+                              testItem.linkedIssueStatus
+                                ? `Linked issue status: ${issueStatusLabels[testItem.linkedIssueStatus]}`
+                                : undefined
+                            }
+                            onClick={() => {
+                              void handleCreateIssue(testItem);
+                            }}
+                          >
+                            {/* All labels share one grid cell, so the button
+                                is as wide as the longest label in every
+                                state. */}
+                            <span className="test-item-issue-labels">
+                              {[
+                                "Create issue",
+                                "Creating...",
+                                "Issue linked",
+                              ].map((label) => (
+                                <span
+                                  key={label}
+                                  className={
+                                    label === issueActionLabel
+                                      ? undefined
+                                      : "is-sizing-only"
+                                  }
+                                >
+                                  {label}
+                                </span>
+                              ))}
+                            </span>
+                          </button>
 
                           <button
                             className="row-action-button"

@@ -1,4 +1,7 @@
-import { getDatabase } from "../services/database";
+import {
+  getDatabase,
+  type TransactionStatement,
+} from "../services/database";
 import type {
   AuditEntityType,
   AuditEvent,
@@ -90,43 +93,43 @@ export async function listAllAuditEvents(
   return queryAuditEvents(projectId, null);
 }
 
-export async function setAuditOperationContext(
+// Wraps statements so the audit triggers they fire record `context`. The
+// context row is shared, so it must be set and cleared inside the same
+// transaction as the audited writes.
+export function withAuditOperationContext(
   context: AuditOperationContext,
-): Promise<void> {
-  const database = await getDatabase();
-
-  await database.execute(
-    `
-      INSERT INTO audit_operation_context (
-        id,
-        enabled,
-        action,
-        actor,
-        reason
-      )
-      VALUES (1, 1, $1, $2, $3)
-      ON CONFLICT(id) DO UPDATE SET
-        enabled = 1,
-        action = excluded.action,
-        actor = excluded.actor,
-        reason = excluded.reason
-    `,
-    [context.action, context.actor.trim(), context.reason.trim()],
-  );
-}
-
-export async function clearAuditOperationContext(): Promise<void> {
-  const database = await getDatabase();
-
-  await database.execute(
-    `
-      UPDATE audit_operation_context
-      SET
-        enabled = 1,
-        action = '',
-        actor = '',
-        reason = ''
-      WHERE id = 1
-    `,
-  );
+  statements: TransactionStatement[],
+): TransactionStatement[] {
+  return [
+    {
+      query: `
+        INSERT INTO audit_operation_context (
+          id,
+          enabled,
+          action,
+          actor,
+          reason
+        )
+        VALUES (1, 1, $1, $2, $3)
+        ON CONFLICT(id) DO UPDATE SET
+          enabled = 1,
+          action = excluded.action,
+          actor = excluded.actor,
+          reason = excluded.reason
+      `,
+      values: [context.action, context.actor.trim(), context.reason.trim()],
+    },
+    ...statements,
+    {
+      query: `
+        UPDATE audit_operation_context
+        SET
+          enabled = 1,
+          action = '',
+          actor = '',
+          reason = ''
+        WHERE id = 1
+      `,
+    },
+  ];
 }

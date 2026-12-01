@@ -1,4 +1,4 @@
-import { getDatabase } from "../services/database";
+import { executeTransaction, getDatabase } from "../services/database";
 import {
   testRecordTypeLabels,
   type TestItemResult,
@@ -44,74 +44,71 @@ export async function createIssueFromFailedTestItem(
   testItemId: string,
 ): Promise<string> {
   const database = await getDatabase();
-
-  await database.execute(
-    "BEGIN IMMEDIATE TRANSACTION",
+  const rows = await database.select<
+    FailedTestItemContextRow[]
+  >(
+    `
+      SELECT
+        test_items.id AS test_item_id,
+        test_items.description
+          AS test_item_description,
+        test_items.acceptance_criteria,
+        test_items.result,
+        test_items.notes,
+        test_records.title
+          AS test_record_title,
+        test_records.record_type,
+        test_records.project_id,
+        test_records.asset_id,
+        issue_test_item_links.issue_id
+          AS linked_issue_id
+      FROM test_items
+      INNER JOIN test_records
+        ON test_records.id =
+          test_items.test_record_id
+      LEFT JOIN issue_test_item_links
+        ON issue_test_item_links.test_item_id =
+          test_items.id
+      WHERE test_items.id = $1
+      LIMIT 1
+    `,
+    [testItemId],
   );
 
-  try {
-    const rows = await database.select<
-      FailedTestItemContextRow[]
-    >(
-      `
-        SELECT
-          test_items.id AS test_item_id,
-          test_items.description
-            AS test_item_description,
-          test_items.acceptance_criteria,
-          test_items.result,
-          test_items.notes,
-          test_records.title
-            AS test_record_title,
-          test_records.record_type,
-          test_records.project_id,
-          test_records.asset_id,
-          issue_test_item_links.issue_id
-            AS linked_issue_id
-        FROM test_items
-        INNER JOIN test_records
-          ON test_records.id =
-            test_items.test_record_id
-        LEFT JOIN issue_test_item_links
-          ON issue_test_item_links.test_item_id =
-            test_items.id
-        WHERE test_items.id = $1
-        LIMIT 1
-      `,
-      [testItemId],
+  const row = rows[0];
+
+  if (!row) {
+    throw new Error(
+      "Test item not found.",
     );
+  }
 
-    const row = rows[0];
+  if (row.result !== "fail") {
+    throw new Error(
+      "Only failed test items can create issues.",
+    );
+  }
 
-    if (!row) {
-      throw new Error(
-        "Test item not found.",
-      );
-    }
+  if (row.linked_issue_id) {
+    throw new Error(
+      "This test item already has a linked issue.",
+    );
+  }
 
-    if (row.result !== "fail") {
-      throw new Error(
-        "Only failed test items can create issues.",
-      );
-    }
+  const issueId =
+    crypto.randomUUID();
+  const timestamp =
+    new Date().toISOString();
+  const title =
+    `Test failure: ${row.test_item_description.trim()}`;
+  const description =
+    buildIssueDescription(row);
 
-    if (row.linked_issue_id) {
-      throw new Error(
-        "This test item already has a linked issue.",
-      );
-    }
-
-    const issueId =
-      crypto.randomUUID();
-    const timestamp =
-      new Date().toISOString();
-    const title =
-      `Test failure: ${row.test_item_description.trim()}`;
-    const description =
-      buildIssueDescription(row);
-
-    await database.execute(
-      `
+  await executeTransaction([
+    {
+      // Re-checks the item inside the transaction, so a concurrent change
+      // between the read above and this write cannot create a stale issue.
+      query: `
         INSERT INTO issues (
           id,
           project_id,
@@ -125,7 +122,7 @@ export async function createIssueFromFailedTestItem(
           created_at,
           updated_at
         )
-        VALUES (
+        SELECT
           $1,
           $2,
           $3,
@@ -136,45 +133,45 @@ export async function createIssueFromFailedTestItem(
           '',
           NULL,
           $6,
-          $7
+          $6
+        WHERE EXISTS (
+          SELECT 1
+          FROM test_items
+          WHERE test_items.id = $7
+            AND test_items.result = 'fail'
+            AND NOT EXISTS (
+              SELECT 1
+              FROM issue_test_item_links
+              WHERE issue_test_item_links.test_item_id = test_items.id
+            )
         )
       `,
-      [
+      values: [
         issueId,
         row.project_id,
         row.asset_id,
         title,
         description,
         timestamp,
-        timestamp,
+        row.test_item_id,
       ],
-    );
-
-    await database.execute(
-      `
+      expectedRowsAffected: {
+        count: 1,
+        message:
+          "This test item changed while the issue was being created. Refresh and try again.",
+      },
+    },
+    {
+      query: `
         INSERT INTO issue_test_item_links (
           issue_id,
           test_item_id
         )
         VALUES ($1, $2)
       `,
-      [issueId, row.test_item_id],
-    );
+      values: [issueId, row.test_item_id],
+    },
+  ]);
 
-    await database.execute(
-      "COMMIT",
-    );
-
-    return issueId;
-  } catch (error) {
-    try {
-      await database.execute(
-        "ROLLBACK",
-      );
-    } catch {
-      throw error;
-    }
-
-    throw error;
-  }
+  return issueId;
 }

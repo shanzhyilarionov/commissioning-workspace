@@ -196,9 +196,21 @@
   padding-inline: var(--table-fixed-padding-x);
 }
 
-.test-record-items-table .project-row-actions {
-  justify-content: flex-end;
-  gap: var(--table-action-gap);
+.test-item-issue-action.is-placeholder {
+  visibility: hidden;
+}
+
+.test-item-issue-labels {
+  display: grid;
+  justify-items: center;
+}
+
+.test-item-issue-labels > span {
+  grid-area: 1 / 1;
+}
+
+.test-item-issue-labels > .is-sizing-only {
+  visibility: hidden;
 }
 
 .test-item-description {
