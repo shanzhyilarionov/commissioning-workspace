@@ -74,10 +74,10 @@ import {
   checkAutomaticWorkspaceBackup,
   getAutomaticBackupPreferences,
 } from "./services/workspaceBackupService";
-import commissioningWorkspaceLogo from "./assets/commissioning-workspace-logo-black.png";
-import commissioningWorkspaceDarkLogo from "./assets/commissioning-workspace-logo-white.png";
-import firstProjectLogo from "./assets/logo-black.png";
-import firstProjectDarkLogo from "./assets/logo-white.png";
+import sidebarLogo from "./assets/logo-black.png";
+import sidebarDarkLogo from "./assets/logo-white.png";
+import welcomeLogo from "./assets/welcome-black.png";
+import welcomeDarkLogo from "./assets/welcome-white.png";
 import { getErrorMessage } from "./services/errors";
 
 const globalPages = ["Home", "Projects"] as const;
@@ -796,13 +796,13 @@ function App() {
             <div className="first-project-welcome-lockup">
               <img
                 className="first-project-welcome-logo first-project-welcome-logo-light"
-                src={firstProjectLogo}
+                src={welcomeLogo}
                 alt=""
                 aria-hidden="true"
               />
               <img
                 className="first-project-welcome-logo first-project-welcome-logo-dark"
-                src={firstProjectDarkLogo}
+                src={welcomeDarkLogo}
                 alt=""
                 aria-hidden="true"
               />
@@ -912,12 +912,12 @@ function App() {
           <div className="sidebar-logo" data-tauri-drag-region>
             <img
               className="sidebar-logo-light"
-              src={commissioningWorkspaceLogo}
+              src={sidebarLogo}
               alt="Commissioning Workspace"
             />
             <img
               className="sidebar-logo-dark"
-              src={commissioningWorkspaceDarkLogo}
+              src={sidebarDarkLogo}
               alt="Commissioning Workspace"
             />
           </div>

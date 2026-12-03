@@ -121,7 +121,6 @@
 .sidebar-logo img {
   display: block;
   width: 100%;
-  max-width: 174px;
   height: auto;
   object-fit: contain;
 }
