@@ -1,5 +1,5 @@
 import type { Database } from "sql.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TransactionStatement } from "../services/database";
 import {
   createMigratedTestDatabase,
@@ -26,6 +26,10 @@ import {
   completeTestRecord,
   listTestRecordRevisions,
   reopenTestRecord,
+  createTestItem,
+  deleteTestItem,
+  deleteTestRecord,
+  updateTestItem,
 } from "./testRecordRepository";
 
 const timestamp = "2026-11-30T09:00:00.000Z";
@@ -69,6 +73,8 @@ describe("transactional writes", () => {
     state.executeTransaction = createTransactionExecutor(state.database);
     seedWorkspace(state.database);
   });
+
+  afterEach(() => state.database.close());
 
   it("creates an issue linked to a failed test item", async () => {
     const issueId = await createIssueFromFailedTestItem("item-fail");
@@ -215,5 +221,71 @@ describe("transactional writes", () => {
     ).rejects.toBe("The commissioning stage changed while it was being reviewed.");
     expect(rows(state.database, "SELECT id FROM readiness_stage_records")).toEqual([]);
     expect(auditContextIsCleared(state.database)).toBe(true);
+  });
+
+  const completion = {
+    executedBy: "Ana", witnessedBy: "Ben", executionDate: "2026-11-30",
+    signedOffBy: "Signer", completionNotes: "Reviewed",
+  };
+
+  it("rolls back signoff if the audit record cannot be written", async () => {
+    await createIssueFromFailedTestItem("item-fail");
+    const auditBefore = rows(state.database, "SELECT * FROM audit_events ORDER BY rowid");
+    state.database.run(`CREATE TRIGGER fail_signoff BEFORE INSERT ON audit_events
+      WHEN NEW.action = 'signed' BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END;`);
+    await expect(completeTestRecord("record-1", completion)).rejects.toBe("injected audit failure");
+    expect(rows(state.database, "SELECT signed_off_by, signed_off_at FROM test_records")).toEqual([{ signed_off_by: "", signed_off_at: null }]);
+    expect(rows(state.database, "SELECT * FROM audit_events ORDER BY rowid")).toEqual(auditBefore);
+    expect(auditContextIsCleared(state.database)).toBe(true);
+    state.database.run("DROP TRIGGER fail_signoff");
+    expect((await completeTestRecord("record-1", completion)).signedOffBy).toBe("Signer");
+  });
+
+  it("rolls back a revision if reopening fails, then permits a clean retry", async () => {
+    await createIssueFromFailedTestItem("item-fail");
+    const signed = await completeTestRecord("record-1", completion);
+    const auditBefore = rows(state.database, "SELECT * FROM audit_events ORDER BY rowid");
+    state.database.run(`CREATE TRIGGER fail_reopen BEFORE UPDATE ON test_records
+      WHEN NEW.signed_off_at IS NULL BEGIN SELECT RAISE(ABORT, 'injected reopen failure'); END;`);
+    await expect(reopenTestRecord("record-1", { reopenedBy: "Reviewer", reason: "Retest" })).rejects.toBe("injected reopen failure");
+    expect(rows(state.database, "SELECT signed_off_at FROM test_records")).toEqual([{ signed_off_at: signed.signedOffAt }]);
+    expect(rows(state.database, "SELECT * FROM test_record_revisions")).toEqual([]);
+    expect(rows(state.database, "SELECT * FROM audit_events ORDER BY rowid")).toEqual(auditBefore);
+    expect(auditContextIsCleared(state.database)).toBe(true);
+    state.database.run("DROP TRIGGER fail_reopen");
+    await reopenTestRecord("record-1", { reopenedBy: "Reviewer", reason: "Retest" });
+    expect((await listTestRecordRevisions("record-1"))[0].revisionNumber).toBe(1);
+  });
+
+  it("rolls back the stage and audit when stage history cannot be written", async () => {
+    const auditBefore = rows(state.database, "SELECT * FROM audit_events ORDER BY rowid");
+    state.database.run(`CREATE TRIGGER fail_stage_history BEFORE INSERT ON readiness_stage_records
+      BEGIN SELECT RAISE(ABORT, 'injected stage history failure'); END;`);
+    await expect(transitionStructureStage("system", "system-1", { targetStage: "in_progress", recordedBy: "Cam", reason: "Start", force: false })).rejects.toBe("injected stage history failure");
+    expect(rows(state.database, "SELECT commissioning_stage FROM systems")).toEqual([{ commissioning_stage: "not_started" }]);
+    expect(rows(state.database, "SELECT * FROM readiness_stage_records")).toEqual([]);
+    expect(rows(state.database, "SELECT * FROM audit_events ORDER BY rowid")).toEqual(auditBefore);
+    expect(auditContextIsCleared(state.database)).toBe(true);
+  });
+
+  it("rejects edits and deletion of signed records without changing their items", async () => {
+    await createIssueFromFailedTestItem("item-fail");
+    await completeTestRecord("record-1", completion);
+    const input = { description: "Changed", acceptanceCriteria: "", result: "pass" as const, notes: "", sortOrder: 0 };
+    const itemsBefore = rows(state.database, "SELECT * FROM test_items ORDER BY id");
+    for (const action of [
+      () => createTestItem("record-1", input),
+      () => updateTestItem("item-fail", input),
+      () => deleteTestItem("item-fail"),
+    ]) {
+      await expect(action()).rejects.toThrow("Reopen this signed record before making changes.");
+    }
+    await expect(deleteTestRecord("record-1")).rejects.toThrow("controlled records");
+    expect(rows(state.database, "SELECT * FROM test_items ORDER BY id")).toEqual(itemsBefore);
+    await reopenTestRecord("record-1", { reopenedBy: "Reviewer", reason: "Retest" });
+    const snapshotBefore = rows(state.database, "SELECT snapshot_json FROM test_record_revisions");
+    await updateTestItem("item-fail", input);
+    expect(rows(state.database, "SELECT snapshot_json FROM test_record_revisions")).toEqual(snapshotBefore);
+    await expect(deleteTestRecord("record-1")).rejects.toThrow("controlled records");
   });
 });

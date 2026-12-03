@@ -298,4 +298,37 @@ mod tests {
             assert_eq!(value, "v1.0");
         });
     }
+
+    #[test]
+    fn concurrent_transactions_commit_complete_pairs_without_leaking_locks() {
+        tauri::async_runtime::block_on(async {
+            let directory = tempfile::tempdir().unwrap();
+            let pool = warm_pool(&directory).await;
+            let mut tasks = Vec::new();
+            for index in 0..24 {
+                let pool = pool.clone();
+                tasks.push(tauri::async_runtime::spawn(async move {
+                    run_transaction(
+                        &pool,
+                        vec![
+                            statement(
+                                "INSERT INTO entries VALUES ($1, $2)",
+                                vec![json!(format!("{index}-a")), json!("first")],
+                            ),
+                            statement(
+                                "INSERT INTO entries VALUES ($1, $2)",
+                                vec![json!(format!("{index}-b")), json!("second")],
+                            ),
+                        ],
+                    )
+                    .await
+                }));
+            }
+            for task in tasks {
+                task.await.unwrap().unwrap();
+            }
+            assert_eq!(entry_ids(&pool).await.len(), 48);
+            assert_no_lock_is_held(&pool).await;
+        });
+    }
 }

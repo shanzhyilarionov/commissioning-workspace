@@ -9,6 +9,12 @@ mod project_transfer;
 mod storage;
 mod transactions;
 
+#[cfg(test)]
+mod test_support;
+
+#[cfg(test)]
+mod migration_reliability_tests;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()

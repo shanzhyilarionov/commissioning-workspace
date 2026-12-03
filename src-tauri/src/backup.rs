@@ -194,6 +194,14 @@ fn create_backup_at(
     output_path: &Path,
 ) -> Result<WorkspaceBackupSummary, String> {
     let database = database_path(app)?;
+    create_backup_from_paths(&database, &project_storage_root(app)?, output_path)
+}
+
+fn create_backup_from_paths(
+    database: &Path,
+    projects_root: &Path,
+    output_path: &Path,
+) -> Result<WorkspaceBackupSummary, String> {
     if !database.is_file() {
         return Err("The workspace database does not exist.".to_string());
     }
@@ -201,8 +209,9 @@ fn create_backup_at(
     let temporary_directory = TempDir::new()
         .map_err(|error| format!("Failed to create backup working storage: {error}"))?;
     let database_copy = temporary_directory.path().join(DATABASE_FILE_NAME);
-    let schema_version = create_consistent_database_copy(&database, &database_copy)?;
-    let sources = collect_backup_files(&database_copy, &project_storage_root(app)?)?;
+    let schema_version = create_consistent_database_copy(database, &database_copy)?;
+    validate_managed_document_files(&database_copy, projects_root)?;
+    let sources = collect_backup_files(&database_copy, projects_root)?;
     let manifest = build_manifest(&sources, schema_version)?;
     let file_count = manifest.files.len();
     let total_bytes = manifest.files.iter().map(|file| file.size).sum();
@@ -266,9 +275,10 @@ fn validate_backup(path: &Path) -> Result<ValidatedBackup, String> {
     open_validated_backup(path).map(|(_, validated)| validated)
 }
 
-fn rebase_document_paths(database_path: &Path, projects_root: &Path) -> Result<(), String> {
-    let connection = Connection::open(database_path)
-        .map_err(|error| format!("Failed to prepare restored document paths: {error}"))?;
+fn managed_document_paths(
+    connection: &Connection,
+    projects_root: &Path,
+) -> Result<Vec<(String, PathBuf)>, String> {
     let mut statement = connection
         .prepare("SELECT id, project_id, original_file_name FROM project_documents")
         .map_err(|error| format!("Failed to read restored document paths: {error}"))?;
@@ -285,21 +295,75 @@ fn rebase_document_paths(database_path: &Path, projects_root: &Path) -> Result<(
         .map_err(|error| format!("Failed to read restored document paths: {error}"))?;
     drop(statement);
 
-    for (document_id, project_id, original_file_name) in documents {
-        validate_storage_id(&document_id, "document ID")?;
-        validate_storage_id(&project_id, "project ID")?;
-        if Path::new(&original_file_name)
-            .file_name()
-            .and_then(|value| value.to_str())
-            != Some(original_file_name.as_str())
-        {
+    documents
+        .into_iter()
+        .map(|(document_id, project_id, original_file_name)| {
+            validate_storage_id(&document_id, "document ID")?;
+            validate_storage_id(&project_id, "project ID")?;
+            if original_file_name.contains('\\')
+                || Path::new(&original_file_name)
+                    .file_name()
+                    .and_then(|value| value.to_str())
+                    != Some(original_file_name.as_str())
+            {
+                return Err(format!(
+                    "The restored document {document_id} has an invalid file name."
+                ));
+            }
+            let restored_path =
+                managed_document_directory(projects_root, &project_id, &document_id)
+                    .join(original_file_name);
+            Ok((document_id, restored_path))
+        })
+        .collect()
+}
+
+fn validate_managed_document_files(database: &Path, projects_root: &Path) -> Result<(), String> {
+    let connection = crate::database::open_read_only_database(database)?;
+    for (document_id, path) in managed_document_paths(&connection, projects_root)? {
+        if !path.is_file() {
             return Err(format!(
-                "The restored document {document_id} has an invalid file name."
+                "The managed document {document_id} is missing: {}",
+                path.display()
             ));
         }
-        let restored_path = managed_document_directory(projects_root, &project_id, &document_id)
-            .join(original_file_name);
-        connection
+    }
+    Ok(())
+}
+
+fn rebase_document_paths(database_path: &Path, projects_root: &Path) -> Result<(), String> {
+    let mut connection = Connection::open(database_path)
+        .map_err(|error| format!("Failed to prepare restored document paths: {error}"))?;
+    let transaction = connection
+        .transaction()
+        .map_err(|error| format!("Failed to prepare restored document paths: {error}"))?;
+    let paths = managed_document_paths(&transaction, projects_root)?;
+    let has_audit_context: bool = transaction.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'audit_operation_context')",
+        [], |row| row.get(0),
+    ).map_err(|error| format!("Failed to inspect restored audit state: {error}"))?;
+    let audit_enabled: Option<i64> = if has_audit_context {
+        let enabled = transaction
+            .query_row(
+                "SELECT enabled FROM audit_operation_context WHERE id = 1",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|error| format!("Failed to inspect restored audit state: {error}"))?;
+        transaction
+            .execute(
+                "UPDATE audit_operation_context SET enabled = 0 WHERE id = 1",
+                [],
+            )
+            .map_err(|error| format!("Failed to pause restored audit capture: {error}"))?;
+        Some(enabled)
+    } else {
+        None
+    };
+
+    // Relocating managed files is storage maintenance, not a user document edit.
+    for (document_id, restored_path) in paths {
+        transaction
             .execute(
                 "UPDATE project_documents SET stored_path = ?1 WHERE id = ?2",
                 [
@@ -309,8 +373,17 @@ fn rebase_document_paths(database_path: &Path, projects_root: &Path) -> Result<(
             )
             .map_err(|error| format!("Failed to update restored document paths: {error}"))?;
     }
-
-    Ok(())
+    if let Some(enabled) = audit_enabled {
+        transaction
+            .execute(
+                "UPDATE audit_operation_context SET enabled = ?1 WHERE id = 1",
+                [enabled],
+            )
+            .map_err(|error| format!("Failed to restore audit capture: {error}"))?;
+    }
+    transaction
+        .commit()
+        .map_err(|error| format!("Failed to commit restored document paths: {error}"))
 }
 
 fn extract_validated_backup(path: &Path, destination: &Path) -> Result<ValidatedBackup, String> {
@@ -323,6 +396,15 @@ fn extract_validated_backup(path: &Path, destination: &Path) -> Result<Validated
     })?;
 
     let restored_database = destination.join(DATABASE_FILE_NAME);
+    let connection = crate::database::open_read_only_database(&restored_database)?;
+    if crate::database::schema_version(&connection)? != validated.manifest.schema_version {
+        return Err("The backup schema does not match its database.".to_string());
+    }
+    drop(connection);
+    validate_managed_document_files(
+        &restored_database,
+        &destination.join(PROJECTS_DIRECTORY_NAME),
+    )?;
     rebase_document_paths(
         &restored_database,
         &project_storage_root_for_restore(destination)?,
@@ -426,8 +508,7 @@ fn next_backup_time(
         .map(|time| DateTime::<Utc>::from(time).to_rfc3339())
 }
 
-fn latest_workspace_change(app: &tauri::AppHandle) -> Result<Option<SystemTime>, String> {
-    let database = database_path(app)?;
+fn latest_workspace_change(database: &Path, projects: &Path) -> Result<Option<SystemTime>, String> {
     let mut latest = None;
     let mut consider = |path: &Path| -> Result<(), String> {
         if !path.exists() {
@@ -442,10 +523,9 @@ fn latest_workspace_change(app: &tauri::AppHandle) -> Result<Option<SystemTime>,
         Ok(())
     };
 
-    consider(&database)?;
-    consider(&path_with_suffix(&database, "-wal"))?;
+    consider(database)?;
+    consider(&path_with_suffix(database, "-wal"))?;
 
-    let projects = project_storage_root(app)?;
     if projects.exists() {
         for entry in WalkDir::new(projects).follow_links(false) {
             let entry =
@@ -574,16 +654,15 @@ fn clear_workspace_data(database: &Path, projects_root: &Path) -> Result<(), Str
     )
 }
 
-fn replace_workspace_data(
-    app: &tauri::AppHandle,
+fn replace_workspace_data_at(
+    data_dir: &Path,
     staged_database: &Path,
     staged_projects: &Path,
 ) -> Result<(), String> {
-    let data_dir = application_data_dir(app)?;
-    fs::create_dir_all(&data_dir)
+    fs::create_dir_all(data_dir)
         .map_err(|error| format!("Failed to prepare application storage: {error}"))?;
-    let live_database = database_path(app)?;
-    let live_projects = project_storage_root(app)?;
+    let live_database = data_dir.join(DATABASE_FILE_NAME);
+    let live_projects = data_dir.join(PROJECTS_DIRECTORY_NAME);
     let old_database = data_dir.join(format!("{DATABASE_FILE_NAME}.before-restore"));
     let live_database_wal = path_with_suffix(&live_database, "-wal");
     let live_database_shm = path_with_suffix(&live_database, "-shm");
@@ -713,11 +792,30 @@ pub fn run_automatic_workspace_backup(
     }
 
     let resolved_backup_root = backup_storage_root(&app, backup_root.as_deref())?;
-    let directory = automatic_backup_directory(&app, backup_root.as_deref())?;
+    run_automatic_backup_from_paths(
+        &database_path(&app)?,
+        &project_storage_root(&app)?,
+        &resolved_backup_root,
+        frequency_days,
+        retention_count,
+        SystemTime::now(),
+    )
+}
+
+fn run_automatic_backup_from_paths(
+    database: &Path,
+    projects: &Path,
+    resolved_backup_root: &Path,
+    frequency_days: u64,
+    retention_count: usize,
+    now: SystemTime,
+) -> Result<AutomaticBackupStatus, String> {
+    let directory = resolved_backup_root.join("automatic");
+    fs::create_dir_all(&directory)
+        .map_err(|error| format!("Failed to prepare automatic backup storage: {error}"))?;
     prune_automatic_backups(&directory, retention_count)?;
     let latest_backup = latest_automatic_backup(&directory)?;
-    let workspace_change = latest_workspace_change(&app)?;
-    let now = SystemTime::now();
+    let workspace_change = latest_workspace_change(database, projects)?;
     let interval = Duration::from_secs(frequency_days * 24 * 60 * 60);
     let is_due = latest_backup.as_ref().is_none_or(|(_, modified)| {
         now.duration_since(*modified)
@@ -742,9 +840,9 @@ pub fn run_automatic_workspace_backup(
         "Commissioning Workspace - Automatic - {}.{BACKUP_EXTENSION}",
         Utc::now().format("%Y-%m-%d %H%M%S%.3f")
     ));
-    let summary = create_backup_at(&app, &path)?;
+    let summary = create_backup_from_paths(database, projects, &path)?;
     prune_automatic_backups(&directory, retention_count)?;
-    let next_backup_at = SystemTime::now()
+    let next_backup_at = now
         .checked_add(interval)
         .map(|time| DateTime::<Utc>::from(time).to_rfc3339());
 
@@ -793,8 +891,8 @@ pub fn restore_workspace_backup(
 
     let safety_path = safety_backup_path(&app, "Restore", backup_root.as_deref())?;
     create_backup_at(&app, &safety_path)?;
-    replace_workspace_data(
-        &app,
+    replace_workspace_data_at(
+        &data_dir,
         &staging.path().join(DATABASE_FILE_NAME),
         &staging.path().join(PROJECTS_DIRECTORY_NAME),
     )?;
@@ -829,274 +927,5 @@ pub fn open_workspace_backup_directory(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn create_test_database(path: &Path) {
-        let connection = Connection::open(path).unwrap();
-        connection
-            .execute_batch(
-                r#"
-                CREATE TABLE _sqlx_migrations (version INTEGER, success INTEGER);
-                INSERT INTO _sqlx_migrations VALUES (11, 1);
-                CREATE TABLE projects (id TEXT PRIMARY KEY);
-                CREATE TABLE assets (id TEXT PRIMARY KEY);
-                CREATE TABLE issues (id TEXT PRIMARY KEY);
-                CREATE TABLE test_records (id TEXT PRIMARY KEY);
-                CREATE TABLE test_items (id TEXT PRIMARY KEY);
-                CREATE TABLE project_documents (
-                    id TEXT PRIMARY KEY,
-                    project_id TEXT NOT NULL,
-                    original_file_name TEXT NOT NULL,
-                    stored_path TEXT NOT NULL
-                );
-                CREATE TABLE systems (id TEXT PRIMARY KEY);
-                CREATE TABLE subsystems (id TEXT PRIMARY KEY);
-                CREATE TABLE readiness_stage_records (id TEXT PRIMARY KEY);
-                CREATE TABLE turnover_packages (id TEXT PRIMARY KEY);
-                INSERT INTO projects VALUES ('project-1');
-                "#,
-            )
-            .unwrap();
-    }
-
-    fn create_workspace_clear_test_database(path: &Path) {
-        let connection = Connection::open(path).unwrap();
-        connection
-            .execute_batch(
-                r#"
-                PRAGMA foreign_keys = ON;
-
-                CREATE TABLE projects (id TEXT PRIMARY KEY);
-                CREATE TABLE project_records (
-                    id TEXT PRIMARY KEY,
-                    project_id TEXT NOT NULL,
-                    FOREIGN KEY (project_id)
-                        REFERENCES projects(id)
-                        ON DELETE CASCADE
-                );
-                CREATE TABLE audit_events (
-                    id TEXT PRIMARY KEY,
-                    project_id TEXT NOT NULL,
-                    FOREIGN KEY (project_id)
-                        REFERENCES projects(id)
-                        ON DELETE CASCADE
-                );
-                CREATE TABLE test_record_revisions (
-                    id TEXT PRIMARY KEY,
-                    project_id TEXT NOT NULL,
-                    FOREIGN KEY (project_id)
-                        REFERENCES projects(id)
-                        ON DELETE CASCADE
-                );
-                CREATE TABLE workspace_settings (
-                    key TEXT PRIMARY KEY,
-                    value TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                );
-                CREATE TABLE audit_operation_context (
-                    id INTEGER PRIMARY KEY CHECK (id = 1),
-                    enabled INTEGER NOT NULL,
-                    action TEXT NOT NULL,
-                    actor TEXT NOT NULL,
-                    reason TEXT NOT NULL
-                );
-
-                INSERT INTO projects VALUES ('project-1');
-                INSERT INTO project_records VALUES ('record-1', 'project-1');
-                INSERT INTO audit_events VALUES ('event-1', 'project-1');
-                INSERT INTO test_record_revisions VALUES ('revision-1', 'project-1');
-                INSERT INTO workspace_settings VALUES (
-                    'current_operator',
-                    'Operator One',
-                    '2026-01-01T00:00:00.000Z'
-                );
-                INSERT INTO workspace_settings VALUES (
-                    'future_workspace_setting',
-                    'value',
-                    '2026-01-01T00:00:00.000Z'
-                );
-                INSERT INTO audit_operation_context VALUES (
-                    1,
-                    1,
-                    'update',
-                    'Operator One',
-                    'Testing'
-                );
-                "#,
-            )
-            .unwrap();
-    }
-
-    #[test]
-    fn writes_and_validates_a_complete_archive() {
-        let directory = TempDir::new().unwrap();
-        let database = directory.path().join("database.db");
-        create_test_database(&database);
-        let document = directory.path().join("manual.pdf");
-        fs::write(&document, b"document bytes").unwrap();
-        let files = vec![
-            (DATABASE_ENTRY.to_string(), database),
-            (
-                "data/projects/project-1/documents/document-1/manual.pdf".to_string(),
-                document,
-            ),
-        ];
-        let manifest = build_manifest(&files, 11).unwrap();
-        let backup = directory.path().join("backup.cwb");
-        archive::write_archive(&backup, &manifest, &files, NOUN).unwrap();
-
-        let validated = validate_backup(&backup).unwrap();
-        assert_eq!(validated.file_count, 2);
-        assert_eq!(validated.manifest.schema_version, 11);
-    }
-
-    #[test]
-    fn rejects_manifest_paths_outside_managed_storage() {
-        let manifest = BackupManifest {
-            format: "commissioning-workspace-backup".to_string(),
-            format_version: 1,
-            application_version: "0.1.0".to_string(),
-            created_at: Utc::now().to_rfc3339(),
-            schema_version: 11,
-            database_path: DATABASE_ENTRY.to_string(),
-            files: vec![ManifestFile {
-                path: "../outside".to_string(),
-                size: 0,
-                sha256: "0".repeat(64),
-            }],
-        };
-
-        assert!(validate_manifest(&manifest).is_err());
-    }
-
-    #[test]
-    fn extracts_a_backup_and_rebases_document_paths() {
-        let data_directory = TempDir::new().unwrap();
-        let source_database = data_directory.path().join("source.db");
-        create_test_database(&source_database);
-        let connection = Connection::open(&source_database).unwrap();
-        connection
-            .execute(
-                r#"
-                INSERT INTO project_documents (
-                    id,
-                    project_id,
-                    original_file_name,
-                    stored_path
-                ) VALUES (?1, ?2, ?3, ?4)
-                "#,
-                [
-                    "document-1",
-                    "project-1",
-                    "manual.pdf",
-                    "/old/location/manual.pdf",
-                ],
-            )
-            .unwrap();
-        drop(connection);
-
-        let document = data_directory.path().join("manual.pdf");
-        fs::write(&document, b"document bytes").unwrap();
-        let files = vec![
-            (DATABASE_ENTRY.to_string(), source_database),
-            (
-                "data/projects/project-1/documents/document-1/manual.pdf".to_string(),
-                document,
-            ),
-        ];
-        let manifest = build_manifest(&files, 11).unwrap();
-        let backup = data_directory.path().join("backup.cwb");
-        archive::write_archive(&backup, &manifest, &files, NOUN).unwrap();
-
-        let staging = data_directory.path().join("staging");
-        fs::create_dir_all(&staging).unwrap();
-        extract_validated_backup(&backup, &staging).unwrap();
-
-        let restored_database =
-            Connection::open(staging.join("commissioning-workspace.db")).unwrap();
-        let stored_path: String = restored_database
-            .query_row(
-                "SELECT stored_path FROM project_documents WHERE id = 'document-1'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(
-            PathBuf::from(stored_path),
-            data_directory
-                .path()
-                .join("projects/project-1/documents/document-1/manual.pdf")
-        );
-        assert!(staging
-            .join("projects/project-1/documents/document-1/manual.pdf")
-            .is_file());
-    }
-
-    #[test]
-    fn clears_workspace_records_settings_and_documents() {
-        let data_directory = TempDir::new().unwrap();
-        let database = data_directory.path().join("workspace.db");
-        create_workspace_clear_test_database(&database);
-        let projects_root = data_directory.path().join("projects");
-        let document = projects_root.join("project-1/documents/manual.pdf");
-        fs::create_dir_all(document.parent().unwrap()).unwrap();
-        fs::write(&document, b"managed document").unwrap();
-
-        clear_workspace_data(&database, &projects_root).unwrap();
-
-        let connection = Connection::open(&database).unwrap();
-        for table in [
-            "projects",
-            "project_records",
-            "audit_events",
-            "test_record_revisions",
-        ] {
-            let count: i64 = connection
-                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
-                    row.get(0)
-                })
-                .unwrap();
-            assert_eq!(count, 0, "{table} should be empty");
-        }
-
-        let settings: Vec<(String, String)> = connection
-            .prepare("SELECT key, value FROM workspace_settings ORDER BY key")
-            .unwrap()
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
-        assert_eq!(
-            settings,
-            vec![("current_operator".to_string(), "".to_string())]
-        );
-
-        let audit_context: (i64, String, String, String) = connection
-            .query_row(
-                "SELECT enabled, action, actor, reason FROM audit_operation_context WHERE id = 1",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-            )
-            .unwrap();
-        assert_eq!(
-            audit_context,
-            (1, "".to_string(), "".to_string(), "".to_string())
-        );
-        assert!(!projects_root.exists());
-    }
-
-    #[test]
-    fn restores_documents_when_workspace_clear_fails() {
-        let data_directory = TempDir::new().unwrap();
-        let database = data_directory.path().join("workspace.db");
-        Connection::open(&database).unwrap();
-        let projects_root = data_directory.path().join("projects");
-        let document = projects_root.join("project-1/documents/manual.pdf");
-        fs::create_dir_all(document.parent().unwrap()).unwrap();
-        fs::write(&document, b"managed document").unwrap();
-
-        assert!(clear_workspace_data(&database, &projects_root).is_err());
-        assert_eq!(fs::read(&document).unwrap(), b"managed document");
-    }
-}
+#[path = "backup_reliability_tests.rs"]
+mod reliability_tests;

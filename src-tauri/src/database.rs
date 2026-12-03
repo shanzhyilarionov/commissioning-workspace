@@ -100,6 +100,10 @@ pub(crate) fn validate_database(path: &Path) -> Result<(), String> {
 }
 
 #[cfg(test)]
+#[path = "database_reliability_tests.rs"]
+mod reliability_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use tempfile::TempDir;

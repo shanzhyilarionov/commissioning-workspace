@@ -345,4 +345,88 @@ mod tests {
             .unwrap_err()
             .contains("checksum"));
     }
+
+    #[test]
+    fn rejects_changed_attachment_bytes_even_when_the_size_matches() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("attachment");
+        fs::write(&source, b"original").unwrap();
+        let sources = vec![("data/attachment".to_string(), source.clone())];
+        let files = describe_files(&sources).unwrap();
+        fs::write(&source, b"modified").unwrap();
+        let path = directory.path().join("tampered.zip");
+        write_archive(&path, &files, &sources, "backup").unwrap();
+        let mut archive = open_archive(&path, "backup").unwrap();
+        assert!(verify_contents(&mut archive, &files, "backup")
+            .unwrap_err()
+            .contains("checksum"));
+    }
+
+    #[test]
+    fn rejects_missing_extra_and_incorrectly_sized_archive_entries() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("attachment");
+        fs::write(&source, b"original").unwrap();
+        let sources = vec![("data/attachment".to_string(), source)];
+        let mut files = describe_files(&sources).unwrap();
+        for (name, entries) in [
+            ("missing", Vec::new()),
+            (
+                "extra",
+                vec![
+                    sources[0].clone(),
+                    ("data/extra".to_string(), sources[0].1.clone()),
+                ],
+            ),
+        ] {
+            let path = directory.path().join(name);
+            write_archive(&path, &files, &entries, "backup").unwrap();
+            assert!(verify_contents(
+                &mut open_archive(&path, "backup").unwrap(),
+                &files,
+                "backup"
+            )
+            .is_err());
+        }
+        files[0].size += 1;
+        let path = directory.path().join("wrong-size");
+        write_archive(&path, &files, &sources, "backup").unwrap();
+        assert!(verify_contents(
+            &mut open_archive(&path, "backup").unwrap(),
+            &files,
+            "backup"
+        )
+        .unwrap_err()
+        .contains("invalid size"));
+    }
+
+    #[test]
+    fn failed_archive_creation_preserves_previous_backup_and_removes_temporary_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("existing.cwb");
+        fs::write(&path, b"previous backup").unwrap();
+        let sources = vec![("data/missing".to_string(), directory.path().join("missing"))];
+        assert!(write_archive(&path, &Vec::<ManifestFile>::new(), &sources, "backup").is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"previous backup");
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn rejects_duplicate_manifest_paths_and_invalid_checksums() {
+        let file = || ManifestFile {
+            path: "data/a".to_string(),
+            size: 0,
+            sha256: "0".repeat(64),
+        };
+        assert!(
+            validate_manifest_files(&[file(), file()], "backup", |_| true)
+                .unwrap_err()
+                .contains("duplicate")
+        );
+        for checksum in ["short".to_string(), "z".repeat(64)] {
+            let mut invalid = file();
+            invalid.sha256 = checksum;
+            assert!(validate_manifest_files(&[invalid], "backup", |_| true).is_err());
+        }
+    }
 }
