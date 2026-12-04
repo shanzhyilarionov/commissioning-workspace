@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
+import DelayedLoading from "../components/DelayedLoading";
 import PagePlaceholder from "../components/PagePlaceholder";
 import ActionMenu from "../components/ActionMenu";
 import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
@@ -279,7 +280,9 @@ function IssuesPage({ currentProject, filterPreset = null }: IssuesPageProps) {
 
   if (isLoading) {
     return (
-      <PagePlaceholder title="Loading issues" />
+      <DelayedLoading>
+        <PagePlaceholder title="Loading issues" />
+      </DelayedLoading>
     );
   }
 

@@ -1,4 +1,17 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+
+// The width inside padding and borders, the box the plot is laid out in.
+function readContentWidth(element: HTMLElement): number {
+  const styles = window.getComputedStyle(element);
+  const horizontalInsets = [
+    styles.paddingLeft,
+    styles.paddingRight,
+    styles.borderLeftWidth,
+    styles.borderRightWidth,
+  ].reduce((total, value) => total + (Number.parseFloat(value) || 0), 0);
+
+  return Math.max(0, element.getBoundingClientRect().width - horizontalInsets);
+}
 
 export function useWeeklyActivityChartLayout(pointCount: number) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -38,19 +51,23 @@ export function useWeeklyActivityChartLayout(pointCount: number) {
   const chartWidth = width - chartLeft - chartRight;
   const chartHeight = height - chartTop - chartBottom;
 
-  useEffect(() => {
+  // Measure before the first paint: the plot height follows the width, and a
+  // frame drawn at any other width makes the whole dashboard row jump. The
+  // first read and every resize read the same content width, so the observer's
+  // initial callback confirms the size instead of changing it.
+  useLayoutEffect(() => {
     const container = containerRef.current;
 
     if (!container) {
       return;
     }
 
-    const observer = new ResizeObserver(([entry]) => {
-      setContainerWidth(entry.contentRect.width);
+    const observer = new ResizeObserver(() => {
+      setContainerWidth(readContentWidth(container));
     });
 
     observer.observe(container);
-    setContainerWidth(container.getBoundingClientRect().width);
+    setContainerWidth(readContentWidth(container));
 
     return () => observer.disconnect();
   }, []);

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DelayedLoading from "../components/DelayedLoading";
 import ActivityHistoryModal from "../components/ActivityHistoryModal";
 import AuditEventDetailModal from "../components/AuditEventDetailModal";
 import ImmediateAttentionPanel, {
@@ -250,10 +251,12 @@ function ProjectOverviewPage({
         <div className="overview-scroll-container">
           <div className="section-body overview-body">
             {isLoading ? (
-              <div className="overview-state">
-                <span className="home-analytics-loader" />
-                <h3>Preparing the project overview</h3>
-              </div>
+              <DelayedLoading>
+                <div className="overview-state">
+                  <span className="home-analytics-loader" />
+                  <h3>Preparing the project overview</h3>
+                </div>
+              </DelayedLoading>
             ) : loadError ? (
               <div className="overview-state">
                 <h3>Unable to load the project overview</h3>

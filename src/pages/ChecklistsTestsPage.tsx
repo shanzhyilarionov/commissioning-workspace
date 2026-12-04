@@ -4,6 +4,7 @@ import {
   useState,
 } from "react";
 
+import DelayedLoading from "../components/DelayedLoading";
 import PagePlaceholder from "../components/PagePlaceholder";
 import ActionMenu from "../components/ActionMenu";
 import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
@@ -431,7 +432,9 @@ function ChecklistsTestsPage({
 
   if (isLoading) {
     return (
-      <PagePlaceholder title="Loading checklists and tests" />
+      <DelayedLoading>
+        <PagePlaceholder title="Loading checklists and tests" />
+      </DelayedLoading>
     );
   }
 

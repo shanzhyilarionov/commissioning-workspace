@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import DelayedLoading from "../components/DelayedLoading";
 import PagePlaceholder from "../components/PagePlaceholder";
 import ActionMenu from "../components/ActionMenu";
 import AssetModal from "../components/AssetModal";
@@ -318,7 +319,9 @@ function AssetsPage({
 
   if (isLoading) {
     return (
-      <PagePlaceholder title="Loading assets" />
+      <DelayedLoading>
+        <PagePlaceholder title="Loading assets" />
+      </DelayedLoading>
     );
   }
 

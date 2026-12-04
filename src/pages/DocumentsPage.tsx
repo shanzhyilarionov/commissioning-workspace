@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useState } from "react";
 
+import DelayedLoading from "../components/DelayedLoading";
 import PagePlaceholder from "../components/PagePlaceholder";
 import ActionMenu from "../components/ActionMenu";
 import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
@@ -408,7 +409,9 @@ function DocumentsPage({ currentProject }: DocumentsPageProps) {
 
   if (isLoading) {
     return (
-      <PagePlaceholder title="Loading documents" />
+      <DelayedLoading>
+        <PagePlaceholder title="Loading documents" />
+      </DelayedLoading>
     );
   }
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import DelayedLoading from "../components/DelayedLoading";
 import PagePlaceholder from "../components/PagePlaceholder";
 import ActionMenu from "../components/ActionMenu";
 import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
@@ -625,7 +626,9 @@ function SystemManagementPage({
 
   if (isLoading) {
     return (
-      <PagePlaceholder title="Loading systems" />
+      <DelayedLoading>
+        <PagePlaceholder title="Loading systems" />
+      </DelayedLoading>
     );
   }
 

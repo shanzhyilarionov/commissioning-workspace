@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DelayedLoading from "../components/DelayedLoading";
 import ClickableTableRow from "../components/ClickableTableRow";
 import FixedHeaderTable from "../components/FixedHeaderTable";
 import ImmediateAttentionPanel, {
@@ -865,29 +866,27 @@ export default function HomePage({
               onOpenDeliverables={onOpenDeliverables}
               onOpenMetric={onOpenMetric}
             />
-          ) : (
+          ) : analyticsError ? (
             <section className="home-panel home-analytics-state">
-              {analyticsError ? (
-                <>
-                  <strong>Unable to load workspace analytics</strong>
-                  <p>{analyticsError}</p>
-                  <button
-                    className="secondary-button"
-                    type="button"
-                    onClick={() =>
-                      setRefreshSequence((current) => current + 1)
-                    }
-                  >
-                    Try again
-                  </button>
-                </>
-              ) : (
-                <>
-                  <span className="home-analytics-loader" />
-                  <strong>Preparing your workspace summary</strong>
-                </>
-              )}
+              <strong>Unable to load workspace analytics</strong>
+              <p>{analyticsError}</p>
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() =>
+                  setRefreshSequence((current) => current + 1)
+                }
+              >
+                Try again
+              </button>
             </section>
+          ) : (
+            <DelayedLoading>
+              <section className="home-panel home-analytics-state">
+                <span className="home-analytics-loader" />
+                <strong>Preparing your workspace summary</strong>
+              </section>
+            </DelayedLoading>
           )}
 
         </div>

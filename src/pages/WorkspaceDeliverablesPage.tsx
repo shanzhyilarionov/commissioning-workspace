@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DelayedLoading from "../components/DelayedLoading";
 import ClickableTableRow from "../components/ClickableTableRow";
 import FixedHeaderTable from "../components/FixedHeaderTable";
 import ListToolbar from "../components/ListToolbar";
@@ -171,7 +172,9 @@ export default function WorkspaceDeliverablesPage({
       </ListToolbar>
 
       {isLoading ? (
-        <div className="empty-state" role="status">Loading deliverables...</div>
+        <DelayedLoading>
+          <div className="empty-state" role="status">Loading deliverables...</div>
+        </DelayedLoading>
       ) : loadError ? (
         <div className="empty-state" role="alert">
           <h3>Unable to load deliverables</h3>

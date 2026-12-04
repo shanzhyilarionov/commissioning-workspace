@@ -4,6 +4,7 @@ import {
   useState,
 } from "react";
 
+import DelayedLoading from "../components/DelayedLoading";
 import ActionMenu from "../components/ActionMenu";
 import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
 import FixedHeaderTable from "../components/FixedHeaderTable";
@@ -680,9 +681,11 @@ function TestRecordDetailPage({
         </ListToolbar>
 
         {isLoading ? (
-          <div className="empty-state test-record-detail-state">
-            <h3>Loading items</h3>
-          </div>
+          <DelayedLoading>
+            <div className="empty-state test-record-detail-state">
+              <h3>Loading items</h3>
+            </div>
+          </DelayedLoading>
         ) : loadError ? (
           <div className="empty-state test-record-detail-state">
             <h3>Unable to load items</h3>

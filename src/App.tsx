@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import AttentionFocusManager, {
   type AttentionNavigationRequest,
 } from "./components/AttentionFocusManager";
+import DelayedLoading from "./components/DelayedLoading";
 import CreateProjectModal from "./components/CreateProjectModal";
 import DeleteConfirmationModal from "./components/DeleteConfirmationModal";
 import EditProjectModal from "./components/EditProjectModal";
@@ -774,7 +775,11 @@ function App() {
     }
 
     if (isLoadingProjects) {
-      return <PagePlaceholder title="Loading projects" />;
+      return (
+        <DelayedLoading>
+          <PagePlaceholder title="Loading projects" />
+        </DelayedLoading>
+      );
     }
 
     if (projectLoadError) {

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import DelayedLoading from "../components/DelayedLoading";
 import ClickableTableRow from "../components/ClickableTableRow";
 import FilterSelect from "../components/FilterSelect";
 import FixedHeaderTable from "../components/FixedHeaderTable";
@@ -405,9 +406,11 @@ export default function WorkspaceMetricPage({
       </ListToolbar>
 
       {isLoading ? (
-        <div className="empty-state" role="status">
-          Loading entries...
-        </div>
+        <DelayedLoading>
+          <div className="empty-state" role="status">
+            Loading entries...
+          </div>
+        </DelayedLoading>
       ) : loadError ? (
         <div className="empty-state" role="alert">
           <h3>Unable to load entries</h3>

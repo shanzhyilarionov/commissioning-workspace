@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import DelayedLoading from "../components/DelayedLoading";
 import PagePlaceholder from "../components/PagePlaceholder";
 import ActionMenu from "../components/ActionMenu";
 import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
@@ -526,13 +527,15 @@ function ReportsPage({
 
   if (isLoading) {
     return (
-      <PagePlaceholder
-        title={
-          view === "records"
-            ? "Loading record reports"
-            : "Loading turnover packages"
-        }
-      />
+      <DelayedLoading>
+        <PagePlaceholder
+          title={
+            view === "records"
+              ? "Loading record reports"
+              : "Loading turnover packages"
+          }
+        />
+      </DelayedLoading>
     );
   }
 
