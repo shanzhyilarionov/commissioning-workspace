@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { getName, getVersion } from "@tauri-apps/api/app";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import DeleteConfirmationModal from "../components/DeleteConfirmationModal";
 import ProjectExportModal from "../components/ProjectExportModal";
 import {
@@ -172,6 +174,48 @@ function SettingsPage({
   const [clearWorkspaceError, setClearWorkspaceError] = useState<string | null>(
     null,
   );
+  const [appInfo, setAppInfo] = useState<{
+    name: string;
+    version: string;
+  } | null>(null);
+  const [appInfoError, setAppInfoError] = useState<string | null>(null);
+  const [repositoryError, setRepositoryError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadAppInfo() {
+      try {
+        const [name, version] = await Promise.all([getName(), getVersion()]);
+        if (!cancelled) {
+          setAppInfo({ name, version });
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setAppInfoError(
+            getErrorMessage(error, "Failed to load application information."),
+          );
+        }
+      }
+    }
+
+    void loadAppInfo();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleOpenRepository() {
+    setRepositoryError(null);
+    try {
+      await openUrl("https://github.com/shanzhyilarionov/commissioning-workspace");
+    } catch (error) {
+      setRepositoryError(
+        getErrorMessage(error, "Failed to open the GitHub repository."),
+      );
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -1095,6 +1139,40 @@ function SettingsPage({
                   Clear workspace
                 </button>
               </section>
+            </section>
+
+            <section className="settings-group">
+              <div className="settings-group-heading">
+                <h4>About</h4>
+              </div>
+
+              <section className="settings-about-panel">
+                <div>
+                  <p>
+                    {appInfo
+                      ? `${appInfo.name} · v${appInfo.version}`
+                      : appInfoError
+                        ? "Application information unavailable."
+                        : "Loading application information..."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="secondary-button settings-card-button"
+                  onClick={() => void handleOpenRepository()}
+                >
+                  GitHub
+                </button>
+              </section>
+
+              {(appInfoError || repositoryError) && (
+                <p
+                  className="settings-message settings-message-error"
+                  role="alert"
+                >
+                  {appInfoError || repositoryError}
+                </p>
+              )}
             </section>
           </div>
         </div>

@@ -382,6 +382,7 @@
 .settings-binary-selector {
   display: grid;
   width: max-content;
+  justify-self: start;
   grid-template-columns: repeat(2, 42px);
   gap: 3px;
   padding: 3px;
@@ -513,7 +514,8 @@
   margin: 0 12px 12px;
 }
 
-.settings-danger-panel {
+.settings-danger-panel,
+.settings-about-panel {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -521,15 +523,21 @@
   gap: 14px 20px;
   padding: 16px;
   background: var(--color-surface-subtle);
-  border: 1px solid var(--color-action-danger);
+  border: 1px solid var(--color-border-subtle);
   border-radius: 9px;
 }
 
-.settings-danger-panel > div {
+.settings-danger-panel {
+  border-color: var(--color-action-danger);
+}
+
+.settings-danger-panel > div,
+.settings-about-panel > div {
   min-width: 0;
 }
 
-.settings-danger-panel p {
+.settings-danger-panel p,
+.settings-about-panel p {
   margin: 0;
   font-size: var(--font-size-sm);
   line-height: var(--line-height-body);
@@ -821,7 +829,6 @@
     gap: 4px;
   }
 
-  .settings-binary-selector,
   .settings-backup-field select {
     width: 100%;
   }
@@ -842,13 +849,15 @@
   }
 
   .settings-action-card,
-  .settings-danger-panel {
+  .settings-danger-panel,
+  .settings-about-panel {
     align-items: stretch;
     flex-direction: column;
   }
 
   .settings-action-card .settings-card-button,
-  .settings-danger-panel .settings-card-button {
+  .settings-danger-panel .settings-card-button,
+  .settings-about-panel .settings-card-button {
     align-self: center;
     margin-left: 0;
   }
@@ -866,7 +875,6 @@
     gap: 10px;
   }
 
-  .settings-binary-selector,
   .settings-backup-field select {
     width: 100%;
   }
