@@ -430,7 +430,6 @@
   padding: 10px 12px;
 }
 
-/* Dividers are inset so they never touch the card border. */
 .turnover-preflight-grid > div:not(:last-child)::after {
   position: absolute;
   top: 12px;

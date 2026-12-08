@@ -475,8 +475,6 @@ function SystemManagementPage({
       input,
     );
 
-    // Each stage change is a separate review: close after recording it
-    // instead of rolling straight into the next stage.
     closeReadinessReview();
     await refreshStructureData();
     await refreshProgress();

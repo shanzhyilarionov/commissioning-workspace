@@ -110,7 +110,6 @@ fn failed_database_install_restores_database_documents_and_wal_sidecars() {
     let root = directory.path().join("workspace");
     let (database, projects) = workspace(&root);
     let baseline = workspace_snapshot(&database);
-    // Synthetic sidecars are compared before SQLite is reopened.
     fs::write(path_with_suffix(&database, "-wal"), b"wal marker").unwrap();
     fs::write(path_with_suffix(&database, "-shm"), b"shm marker").unwrap();
     let error = replace_workspace_data_at(
@@ -337,7 +336,6 @@ fn archive_with_valid_checksums_but_missing_referenced_document_is_not_restored(
     let directory = TempDir::new().unwrap();
     let (database, projects) = workspace(&directory.path().join("workspace"));
     let baseline = workspace_snapshot(&database);
-    // Simulates a self-consistent ZIP whose database references an omitted file.
     let sources = vec![(DATABASE_ENTRY.to_string(), database.clone())];
     let manifest = build_manifest(&sources, CURRENT_SCHEMA_VERSION).unwrap();
     let backup = directory.path().join("incomplete.cwb");

@@ -1,10 +1,3 @@
-//! The verified ZIP format shared by workspace backups and project packages.
-//!
-//! Every archive holds a `manifest.json` entry plus the files it lists. Each
-//! listed file records its size and SHA-256 checksum, and nothing else may be
-//! present in the archive. Functions take a `noun` (such as "backup") that
-//! names the archive in user-facing messages.
-
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -26,7 +19,6 @@ pub(crate) struct ManifestFile {
     pub(crate) sha256: String,
 }
 
-/// An archive entry name paired with the local file it is written from.
 pub(crate) type ArchiveSource = (String, PathBuf);
 
 pub(crate) type ArchiveReader = ZipArchive<BufReader<File>>;
@@ -41,7 +33,6 @@ pub(crate) fn sha256_file(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-/// Builds the manifest entries for the files that will be archived.
 pub(crate) fn describe_files(sources: &[ArchiveSource]) -> Result<Vec<ManifestFile>, String> {
     sources
         .iter()
@@ -65,7 +56,6 @@ pub(crate) fn total_size(files: &[ManifestFile], noun: &str) -> Result<u64, Stri
     })
 }
 
-/// Accepts only relative paths made of normal components with `/` separators.
 fn validate_entry_name(name: &str, noun: &str) -> Result<(), String> {
     let is_unsafe = name.is_empty()
         || name.starts_with('/')
@@ -80,8 +70,6 @@ fn validate_entry_name(name: &str, noun: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Checks the file list of a manifest: safe and supported paths, no
-/// duplicates, and well-formed checksums.
 pub(crate) fn validate_manifest_files(
     files: &[ManifestFile],
     noun: &str,
@@ -146,8 +134,6 @@ pub(crate) fn read_manifest<T: DeserializeOwned, R: Read + Seek>(
         .map_err(|error| format!("The {noun} manifest is invalid: {error}"))
 }
 
-/// Confirms that the archive holds exactly the manifest and the listed files,
-/// each with its declared size and checksum. Returns the total file size.
 pub(crate) fn verify_contents<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     files: &[ManifestFile],
@@ -209,8 +195,6 @@ pub(crate) fn verify_contents<R: Read + Seek>(
     Ok(total_bytes)
 }
 
-/// Extracts the listed files. `destination_for` maps an entry name to the
-/// path it is written to.
 pub(crate) fn extract_files<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     files: &[ManifestFile],
@@ -240,8 +224,6 @@ pub(crate) fn extract_files<R: Read + Seek>(
     Ok(())
 }
 
-/// Writes the archive to a temporary sibling of `output_path` and moves it
-/// into place only after it has been fully written and synced.
 pub(crate) fn write_archive(
     output_path: &Path,
     manifest: &impl Serialize,
@@ -298,7 +280,6 @@ pub(crate) fn write_archive(
         .map_err(|error| format!("Failed to persist the {noun}: {error}"))?;
     drop(output);
 
-    // Renaming over an existing file is not supported on every platform.
     if output_path.exists() {
         fs::remove_file(output_path)
             .map_err(|error| format!("Failed to replace the existing {noun}: {error}"))?;

@@ -1,5 +1,3 @@
-//! File-backed fixtures using the application's actual migrations.
-
 use crate::migrations::migrations;
 use rusqlite::{types::Value, Connection};
 use std::collections::BTreeMap;
@@ -93,7 +91,6 @@ pub(crate) fn seed_workspace(path: &Path, projects_root: &Path) {
     }
 }
 
-/// Compare every persisted value, allowing only document root relocation.
 pub(crate) fn workspace_snapshot(path: &Path) -> BTreeMap<String, Vec<Vec<Value>>> {
     let connection = Connection::open(path).unwrap();
     let tables: Vec<String> = connection

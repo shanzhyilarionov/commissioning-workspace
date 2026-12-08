@@ -1,6 +1,3 @@
-// Returns a readable message for a caught error. Tauri commands reject with
-// the plain string returned by Rust, so strings and message-bearing objects
-// are accepted as well as Error instances.
 export function getErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message.trim()) {
     return error.message;

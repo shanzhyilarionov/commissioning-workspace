@@ -1,14 +1,9 @@
 use tauri_plugin_sql::{Migration, MigrationKind};
 
-/// Database URL shared by the SQL plugin and its preload configuration.
 pub(crate) const DATABASE_URL: &str = "sqlite:commissioning-workspace.db";
 
-/// Latest schema version produced by `migrations()`. Backups and project
-/// packages record this value so they can be checked for compatibility.
 pub(crate) const CURRENT_SCHEMA_VERSION: u32 = 12;
 
-// Applied migrations are checksummed by the SQL plugin. Never edit an existing
-// entry; add a new migration instead.
 pub(crate) fn migrations() -> Vec<Migration> {
     vec![
         Migration {

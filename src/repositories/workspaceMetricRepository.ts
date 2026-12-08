@@ -11,11 +11,6 @@ import type {
 } from "../types/workspaceMetric";
 import { toLocalDateString } from "../services/format";
 
-// Each list reproduces the population counted by the matching Home metric card
-// in workspaceAnalyticsRepository, so the totals on both screens always agree.
-// Entry lists can be scoped to one project, in which case they match the
-// corresponding project Overview card instead.
-
 export interface WorkspaceMetricQueryOptions {
   projectId?: string | null;
   now?: Date;

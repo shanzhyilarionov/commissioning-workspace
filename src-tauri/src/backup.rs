@@ -1,6 +1,3 @@
-//! Whole-workspace backups (`.cwb`): creation, automatic scheduling,
-//! inspection, restore, and clearing the workspace behind a safety backup.
-
 use crate::archive::{self, ArchiveReader, ArchiveSource, ManifestFile};
 use crate::database::{create_consistent_database_copy, validate_database};
 use crate::migrations::CURRENT_SCHEMA_VERSION;
@@ -254,7 +251,6 @@ fn validate_manifest(manifest: &BackupManifest) -> Result<(), String> {
     })
 }
 
-/// Opens a backup and verifies its manifest and every file checksum.
 fn open_validated_backup(path: &Path) -> Result<(ArchiveReader, ValidatedBackup), String> {
     let mut reader = archive::open_archive(path, NOUN)?;
     let manifest: BackupManifest = archive::read_manifest(&mut reader, NOUN)?;
@@ -361,7 +357,6 @@ fn rebase_document_paths(database_path: &Path, projects_root: &Path) -> Result<(
         None
     };
 
-    // Relocating managed files is storage maintenance, not a user document edit.
     for (document_id, restored_path) in paths {
         transaction
             .execute(
@@ -471,7 +466,6 @@ fn automatic_backup_files(directory: &Path) -> Result<Vec<(PathBuf, SystemTime)>
     Ok(backups)
 }
 
-/// Summarizes a backup from its manifest without verifying file checksums.
 fn backup_summary(path: &Path) -> Result<WorkspaceBackupSummary, String> {
     let mut reader = archive::open_archive(path, NOUN)?;
     let manifest: BackupManifest = archive::read_manifest(&mut reader, NOUN)?;

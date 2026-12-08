@@ -89,8 +89,6 @@ function findRow(
   );
 }
 
-// The highlight outlives this request on purpose: it stays until the user
-// acts, so it is not tied to any timer or animation.
 function highlightUntilNextInteraction(row: HTMLTableRowElement) {
   for (const highlighted of document.querySelectorAll(
     ".attention-focus-highlight",

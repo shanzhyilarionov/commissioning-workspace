@@ -150,7 +150,6 @@ function App() {
 
   useEffect(() => watchSystemTheme(theme), [theme]);
 
-  // Runs after watchSystemTheme so that returning to the system theme is observed.
   useEffect(() => {
     void syncWindowTheme(theme);
   }, [theme]);

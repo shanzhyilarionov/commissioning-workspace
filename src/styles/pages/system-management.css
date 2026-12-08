@@ -401,7 +401,6 @@
   padding: 12px;
 }
 
-/* Dividers are inset so they never touch the card border. */
 .readiness-summary-grid > div:not(:last-child)::after {
   position: absolute;
   top: 12px;

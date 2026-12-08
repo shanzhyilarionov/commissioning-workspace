@@ -31,8 +31,6 @@ interface HomePageProps {
 
 type DashboardTone = "positive" | "accent" | "negative" | "neutral";
 
-// Each Immediate attention count opens the matching workspace drill-down with
-// its filter preset. Filter values match workspaceMetricFilters.
 const attentionDestinations: Record<
   ImmediateAttentionItem,
   { kind: WorkspaceMetricKind; filter: string }

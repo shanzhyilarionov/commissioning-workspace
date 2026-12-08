@@ -1,12 +1,3 @@
-//! Atomic multi-statement writes for the frontend.
-//!
-//! The SQL plugin serves every `execute`/`select` call from a connection pool,
-//! so consecutive calls from the frontend can run on different connections.
-//! A `BEGIN` sent that way leaves its transaction (and the write lock) open on
-//! whichever connection received it, and every later write elsewhere fails
-//! with "database is locked". This command runs a whole transaction on one
-//! pooled connection instead.
-
 use serde::Deserialize;
 use serde_json::Value as JsonValue;
 use sqlx::{query::Query, sqlite::SqliteArguments, Sqlite, SqlitePool};
@@ -15,8 +6,6 @@ use tauri_plugin_sql::{DbInstances, DbPool};
 
 use crate::migrations::DATABASE_URL;
 
-/// Fails the transaction when a statement changes an unexpected number of
-/// rows, which is how optimistic concurrency checks are expressed.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ExpectedRowsAffected {
@@ -54,8 +43,6 @@ pub(crate) async fn run_transaction(
     pool: &SqlitePool,
     statements: Vec<TransactionStatement>,
 ) -> Result<(), String> {
-    // IMMEDIATE takes the write lock up front, so a busy database is waited
-    // on by the busy timeout instead of failing halfway through.
     let mut transaction = pool
         .begin_with("BEGIN IMMEDIATE")
         .await
@@ -72,8 +59,6 @@ pub(crate) async fn run_transaction(
             });
 
         if let Err(message) = outcome {
-            // A failed rollback leaves nothing to recover here: sqlx discards
-            // the connection instead of returning it to the pool.
             let _ = transaction.rollback().await;
             return Err(message);
         }
@@ -85,8 +70,6 @@ pub(crate) async fn run_transaction(
         .map_err(|error| error.to_string())
 }
 
-/// Binds values exactly as the SQL plugin does, so a statement behaves the
-/// same whether it runs through `database.execute` or inside a transaction.
 fn bind_values<'q>(
     mut query: Query<'q, Sqlite, SqliteArguments<'q>>,
     values: Vec<JsonValue>,
@@ -118,8 +101,6 @@ mod tests {
         }
     }
 
-    /// A file-backed pool that already holds several idle connections, like the
-    /// app's pool after a page has issued parallel queries.
     async fn warm_pool(directory: &tempfile::TempDir) -> SqlitePool {
         let url = format!(
             "sqlite:{}?mode=rwc",
@@ -135,7 +116,6 @@ mod tests {
             .await
             .unwrap();
 
-        // Holding four connections at once forces the pool to open them.
         drop(acquire_connections(&pool, 4).await);
         assert!(pool.size() >= 4);
 
@@ -163,8 +143,6 @@ mod tests {
             .collect()
     }
 
-    /// Every pooled connection must be able to write without waiting on a
-    /// lock left behind by the transaction.
     async fn assert_no_lock_is_held(pool: &SqlitePool) {
         for connection in acquire_connections(pool, pool.size() as usize)
             .await

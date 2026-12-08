@@ -106,8 +106,6 @@ export async function createIssueFromFailedTestItem(
 
   await executeTransaction([
     {
-      // Re-checks the item inside the transaction, so a concurrent change
-      // between the read above and this write cannot create a stale issue.
       query: `
         INSERT INTO issues (
           id,

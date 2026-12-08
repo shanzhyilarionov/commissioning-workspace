@@ -61,14 +61,12 @@
     border-radius var(--sidebar-transition);
 }
 
-/* Sits flush against the window edge instead of straddling the divider. */
 .sidebar-collapsed .sidebar-toggle {
   border-left-width: 0;
   border-radius: 0 6px 6px 0;
   transform: translate(0, -50%);
 }
 
-/* Widens the hit area over the page gutter. */
 .sidebar-toggle::after {
   position: absolute;
   inset: -8px -8px -8px 0;

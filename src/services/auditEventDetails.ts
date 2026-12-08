@@ -156,8 +156,6 @@ export function getAuditEventDetails(
   return { changes, values };
 }
 
-// Whether an audit event closes out work: a sign-off, a finalized package, a
-// status moving to a finished state, or a test item passing or being waived.
 export function isClosedOutAuditEvent(
   action: string,
   detailsJson: string,

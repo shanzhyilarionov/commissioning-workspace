@@ -93,9 +93,6 @@ export async function listAllAuditEvents(
   return queryAuditEvents(projectId, null);
 }
 
-// Wraps statements so the audit triggers they fire record `context`. The
-// context row is shared, so it must be set and cleared inside the same
-// transaction as the audited writes.
 export function withAuditOperationContext(
   context: AuditOperationContext,
   statements: TransactionStatement[],

@@ -263,7 +263,6 @@
   white-space: nowrap;
 }
 
-/* Covers the border too, so the whole visible box opens the menu. */
 .filter-select > select {
   position: absolute;
   inset: -1px;
@@ -325,7 +324,6 @@
   opacity: 0.6;
 }
 
-/* Table rows sit on a white surface, so a faded button alone reads as active. */
 td .row-action-button:disabled,
 td .more-actions-button:disabled {
   color: var(--color-text-disabled);

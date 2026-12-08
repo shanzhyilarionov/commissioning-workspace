@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
-// The width inside padding and borders, the box the plot is laid out in.
 function readContentWidth(element: HTMLElement): number {
   const styles = window.getComputedStyle(element);
   const horizontalInsets = [
@@ -51,10 +50,6 @@ export function useWeeklyActivityChartLayout(pointCount: number) {
   const chartWidth = width - chartLeft - chartRight;
   const chartHeight = height - chartTop - chartBottom;
 
-  // Measure before the first paint: the plot height follows the width, and a
-  // frame drawn at any other width makes the whole dashboard row jump. The
-  // first read and every resize read the same content width, so the observer's
-  // initial callback confirms the size instead of changing it.
   useLayoutEffect(() => {
     const container = containerRef.current;
 

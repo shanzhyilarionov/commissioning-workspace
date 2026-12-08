@@ -53,8 +53,6 @@ fn process_termination_preserves_committed_data_and_rolls_back_uncommitted_chang
     use std::process::{Child, Command, Stdio};
     use std::time::{Duration, Instant};
 
-    // The same test executable acts as a worker against an isolated workspace.
-    // The parent kills it without running Rust destructors or closing SQLite.
     if let Ok(root) = std::env::var("CW_RELIABILITY_PROCESS_DIR") {
         let root = std::path::PathBuf::from(root);
         let committed = std::env::var("CW_RELIABILITY_PROCESS_MODE").unwrap() == "committed";

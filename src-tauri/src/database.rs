@@ -1,6 +1,3 @@
-//! Direct SQLite access used when copying, validating, or replacing the
-//! workspace database outside the SQL plugin.
-
 use rusqlite::{backup::Backup, Connection, OpenFlags};
 use std::path::Path;
 use std::time::Duration;
@@ -38,9 +35,6 @@ pub(crate) fn schema_version(connection: &Connection) -> Result<u32, String> {
     u32::try_from(version).map_err(|_| "The database schema version is invalid.".to_string())
 }
 
-/// Copies a live database through the SQLite backup API so the copy is
-/// consistent even while the application holds the source open. Returns the
-/// schema version of the copied database.
 pub(crate) fn create_consistent_database_copy(
     source: &Path,
     destination: &Path,
@@ -62,7 +56,6 @@ pub(crate) fn create_consistent_database_copy(
     Ok(schema_version)
 }
 
-/// Checks integrity, the presence of the core tables, and foreign keys.
 pub(crate) fn validate_database(path: &Path) -> Result<(), String> {
     let connection = open_read_only_database(path)?;
     let integrity: String = connection

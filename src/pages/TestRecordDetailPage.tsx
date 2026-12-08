@@ -762,9 +762,6 @@ function TestRecordDetailPage({
 
                       <td className="table-action-cell">
                         <div className="project-row-actions">
-                          {/* Rendered on every row, invisible when there is
-                              no issue action, so Edit and More actions stay
-                              in the same place on every row. */}
                           <button
                             className={`row-action-button test-item-issue-action${hasIssueAction ? "" : " is-placeholder"}`}
                             type="button"
@@ -784,9 +781,6 @@ function TestRecordDetailPage({
                               void handleCreateIssue(testItem);
                             }}
                           >
-                            {/* All labels share one grid cell, so the button
-                                is as wide as the longest label in every
-                                state. */}
                             <span className="test-item-issue-labels">
                               {[
                                 "Create issue",

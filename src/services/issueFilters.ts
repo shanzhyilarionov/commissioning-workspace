@@ -8,8 +8,6 @@ function isIssueActive(issue: Pick<Issue, "status">): boolean {
   return issue.status === "open" || issue.status === "in_progress";
 }
 
-// Mirrors the overdue count on the project overview: an active issue whose
-// due date is set and falls before today's local date.
 export function isIssueOverdue(
   issue: Pick<Issue, "status" | "dueDate">,
   today: string,

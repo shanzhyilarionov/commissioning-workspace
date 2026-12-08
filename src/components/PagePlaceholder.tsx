@@ -6,8 +6,6 @@ interface PagePlaceholderProps {
   children?: ReactNode;
 }
 
-// Stands in for page content while it loads, when it fails to load, or when
-// there is nothing to show.
 export default function PagePlaceholder({
   title,
   message,

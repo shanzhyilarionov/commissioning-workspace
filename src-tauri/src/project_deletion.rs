@@ -1,5 +1,3 @@
-//! Deleting a project together with its managed documents.
-
 use crate::storage::{
     database_path, project_storage_root, remove_directory_with_rollback, validate_storage_id,
 };

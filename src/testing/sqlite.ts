@@ -4,7 +4,6 @@ import initSqlJs, { type Database } from "sql.js";
 
 const require = createRequire(import.meta.url);
 
-// An empty in-memory SQLite database for tests that run real SQL.
 export async function createTestDatabase(): Promise<Database> {
   const SQL = await initSqlJs({
     locateFile: () => require.resolve("sql.js/dist/sql-wasm.wasm"),
@@ -13,8 +12,6 @@ export async function createTestDatabase(): Promise<Database> {
   return new SQL.Database();
 }
 
-// Reads the SQL of a schema migration from the Rust source, which is the
-// single source of truth for the database schema.
 export function readMigrationSql(version: number): string {
   const source = readFileSync(
     new URL("../../src-tauri/src/migrations.rs", import.meta.url),
@@ -33,7 +30,6 @@ export function readMigrationSql(version: number): string {
   return match[1];
 }
 
-// An in-memory database with every schema migration applied in order.
 export async function createMigratedTestDatabase(): Promise<Database> {
   const source = readFileSync(
     new URL("../../src-tauri/src/migrations.rs", import.meta.url),
@@ -68,8 +64,6 @@ function runStatement(
   return database.getRowsModified();
 }
 
-// Mirrors the SQL plugin's `Database` API over sql.js, including its
-// `$1`-style numbered placeholders.
 export function createPluginDatabase(database: Database) {
   return {
     async select<T>(query: string, values?: readonly unknown[]): Promise<T> {
@@ -92,9 +86,6 @@ export function createPluginDatabase(database: Database) {
   };
 }
 
-// Mirrors the `execute_transaction` Rust command over sql.js: one
-// transaction, an optional row-count check per statement, and a rollback
-// that rejects with the command's error string.
 export function createTransactionExecutor(database: Database) {
   return async (
     statements: {

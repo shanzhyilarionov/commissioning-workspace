@@ -1,6 +1,3 @@
-//! Project packages (`.cwp`): exporting selected projects with their
-//! documents and importing them into another workspace under new IDs.
-
 use crate::archive::{self, ArchiveReader, ArchiveSource, ManifestFile};
 use crate::database::{
     create_consistent_database_copy, open_read_only_database, schema_version, validate_database,
@@ -305,7 +302,6 @@ fn validate_manifest(manifest: &ProjectPackageManifest) -> Result<(), String> {
     })
 }
 
-/// Opens a package and verifies its manifest and every file checksum.
 fn open_validated_package(path: &Path) -> Result<(ArchiveReader, ValidatedProjectPackage), String> {
     let mut reader = archive::open_archive(path, NOUN)?;
     let manifest: ProjectPackageManifest = archive::read_manifest(&mut reader, NOUN)?;

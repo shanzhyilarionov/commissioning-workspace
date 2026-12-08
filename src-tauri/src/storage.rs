@@ -1,6 +1,3 @@
-//! Locations of the workspace database and managed project documents, plus
-//! the validation shared by every command that touches them.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::Manager;
@@ -23,7 +20,6 @@ pub(crate) fn project_storage_root(app: &tauri::AppHandle) -> Result<PathBuf, St
     Ok(application_data_dir(app)?.join(PROJECTS_DIRECTORY_NAME))
 }
 
-/// Location of a managed document inside project storage.
 pub(crate) fn managed_document_directory(
     projects_root: &Path,
     project_id: &str,
@@ -35,7 +31,6 @@ pub(crate) fn managed_document_directory(
         .join(document_id)
 }
 
-/// Identifiers become directory names, so they are limited to a safe alphabet.
 pub(crate) fn validate_storage_id(value: &str, field_name: &str) -> Result<(), String> {
     if value.is_empty()
         || !value.chars().all(|character| {
@@ -54,8 +49,6 @@ pub(crate) fn has_extension(path: &Path, expected: &str) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case(expected))
 }
 
-/// Rejects destinations inside managed project storage, which would otherwise
-/// be captured by later backups or removed with a project.
 pub(crate) fn ensure_outside_project_storage(
     projects_root: &Path,
     directory: &Path,
@@ -76,7 +69,6 @@ pub(crate) fn ensure_outside_project_storage(
     Ok(())
 }
 
-/// A directory moved into a temporary location so its removal can be undone.
 struct StagedDirectory {
     temporary_directory: TempDir,
     staged_path: PathBuf,
@@ -126,9 +118,6 @@ impl StagedDirectory {
     }
 }
 
-/// Moves `directory` aside, runs `operation`, and then deletes the directory
-/// if the operation succeeded or moves it back if it failed. `scope` names
-/// the data the operation changes, for error messages.
 pub(crate) fn remove_directory_with_rollback(
     directory: &Path,
     staging_parent: &Path,

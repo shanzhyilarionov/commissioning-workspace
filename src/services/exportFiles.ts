@@ -9,7 +9,6 @@ interface SavePathOptions {
   extension: string;
 }
 
-// Replaces characters that are invalid in file names on common platforms.
 export function sanitizeFileName(value: string, fallback: string): string {
   const normalized = value
     .trim()
@@ -20,14 +19,10 @@ export function sanitizeFileName(value: string, fallback: string): string {
   return (normalized || fallback).slice(0, 120);
 }
 
-// A sortable UTC timestamp such as "2026-12-01 13-45-07" that is safe to use
-// in a file name.
 export function fileNameTimestamp(date = new Date()): string {
   return date.toISOString().replace("T", " ").replace(/:/g, "-").slice(0, 19);
 }
 
-// Asks for a destination and makes sure it carries the expected extension.
-// Returns null when the dialog is cancelled.
 export async function chooseSavePath({
   title,
   defaultFileName,
@@ -49,8 +44,6 @@ export async function chooseSavePath({
     : `${path}.${extension}`;
 }
 
-// Saves a generated PDF to a user-chosen path. The document is only created
-// once a destination has been chosen. Returns null when cancelled.
 export async function savePdfDocument(
   title: string,
   defaultFileName: string,

@@ -1026,7 +1026,6 @@ button.home-project-metric:focus-visible {
       "performance performance performance performance";
   }
 
-  /* Share the activity chart's row height so both panels end on one line. */
   .home-panel.home-continue-working-panel {
     height: auto;
   }
@@ -1123,7 +1122,6 @@ button.home-project-metric:focus-visible {
     grid-template-columns: minmax(0, 1fr);
     justify-content: stretch;
   }
-
 }
 
 @container home-dashboard (max-width: 520px) {

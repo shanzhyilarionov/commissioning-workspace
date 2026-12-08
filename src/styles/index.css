@@ -1,5 +1,3 @@
-/* Keep this order: later shared rules intentionally override page defaults. */
-
 @import "./pages/system-management.css";
 @import "./components/list-toolbar.css";
 @import "./pages/documents.css";

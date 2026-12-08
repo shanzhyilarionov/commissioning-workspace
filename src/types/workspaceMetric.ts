@@ -10,7 +10,6 @@ export const workspaceMetricLabels = {
 
 export type WorkspaceMetricKind = keyof typeof workspaceMetricLabels;
 
-// Metrics whose drill-down can be limited to a single project.
 export type ProjectScopedWorkspaceMetricKind = Exclude<
   WorkspaceMetricKind,
   "attention_projects"

@@ -89,11 +89,6 @@ export function matchesWorkspaceMetricFilter(
   return option ? matchesOption(option, kind, entry) : false;
 }
 
-/* Each filter lists only the choices that still return rows under the other
-   filter, so picking an option never leads to an unexplained empty table.
-   The selected option always stays listed, because a page can open with a
-   preset filter (for example from an Immediate attention count of zero) and
-   the dropdown must keep showing what is actually applied. */
 export function getWorkspaceMetricFilterOptions(
   kind: WorkspaceMetricKind,
   entries: readonly WorkspaceMetricEntry[],

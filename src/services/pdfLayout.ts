@@ -112,7 +112,6 @@ export function drawTableSection(
     availableWidth - widths.reduce((sum, width) => sum + width, 0);
   const columnWidths = widths.map((width) => width || flexibleWidth);
 
-  // Keep the title, column headings and first row together, including wrapped text.
   document.setFont("helvetica", "normal");
   document.setFontSize(TABLE_FONT_SIZE);
   const rowHeight = (cells: string[]): number => Math.max(
@@ -202,7 +201,6 @@ export function displayText(value: string | null | undefined): string {
   return value?.trim() || "-";
 }
 
-// Printed dates spell out the month so they cannot be misread.
 export function formatPdfDate(value: string | null | undefined): string {
   if (!value) {
     return "-";
@@ -220,7 +218,6 @@ export function formatPdfDate(value: string | null | undefined): string {
   });
 }
 
-// Printed timestamps are shown in UTC so they read the same everywhere.
 export function formatPdfDateTime(value: string | null | undefined): string {
   if (!value?.trim()) {
     return "-";
@@ -234,8 +231,6 @@ export function formatPdfDateTime(value: string | null | undefined): string {
   return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
-// Adds the reporting job title under a signatory's name when the signatory is
-// the operator the reporting identity belongs to.
 export function nameWithJobTitle(
   name: string,
   identity: ReportingIdentity,

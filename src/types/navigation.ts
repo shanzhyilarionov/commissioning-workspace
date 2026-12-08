@@ -12,8 +12,6 @@ export type AttentionDestinationPage =
   | "Documents"
   | "Turnover packages";
 
-// "active" covers open and in-progress issues; "overdue" is the active subset
-// whose due date is before today.
 export type IssueStatusFilter = "all" | "active" | "overdue" | IssueStatus;
 export type IssuePriorityFilter = "all" | IssuePriority;
 export type AssetStatusFilter = "all" | AssetStatus;
@@ -38,7 +36,6 @@ export interface TestRecordFilterPreset {
   status: TestRecordStatusFilter;
 }
 
-// Opens a project list page with its filters already applied.
 export type ListFilterPreset =
   | IssueFilterPreset
   | AssetFilterPreset

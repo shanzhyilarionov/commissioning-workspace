@@ -5,13 +5,9 @@ interface ClickableTableRowProps
   onOpen: () => void;
 }
 
-// Portaled action menus bubble through the React tree, so their panel is
-// excluded alongside the controls rendered inside the row itself.
 const independentControlSelector =
   "button, a, input, select, textarea, label, [data-project-action-menu]";
 
-/* The whole row opens on click. Each row must also contain a button that calls
-   the same action, which provides keyboard and assistive technology access. */
 function ClickableTableRow({
   className,
   onOpen,

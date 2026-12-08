@@ -1,5 +1,3 @@
-//! Commands for files stored in managed project document storage.
-
 use crate::storage::{managed_document_directory, project_storage_root, validate_storage_id};
 use serde::Serialize;
 use std::fs;
@@ -40,8 +38,6 @@ fn mime_type_for_path(path: &Path) -> String {
     .to_string()
 }
 
-/// Resolves a stored document path, rejecting anything outside managed
-/// storage. Returns `None` when the file no longer exists.
 fn managed_document_path(
     app: &tauri::AppHandle,
     stored_path: &str,

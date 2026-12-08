@@ -69,7 +69,6 @@ const turnoverPackage: TurnoverPackage = {
   },
 };
 
-// Read the serialized page streams so assertions cover the actual exported PDF.
 function pdfPageText(document: jsPDF): string[] {
   const pdf = Buffer.from(document.output("arraybuffer")).toString("latin1");
   return Array.from(

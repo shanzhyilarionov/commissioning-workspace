@@ -102,7 +102,6 @@ describe("transactional writes", () => {
   it("creates nothing when the test item changes before the write", async () => {
     const execute = state.executeTransaction;
     state.executeTransaction = async (statements) => {
-      // Another write marks the item as passed after it was read.
       state.database.run("UPDATE test_items SET result = 'pass' WHERE id = 'item-fail'");
       return execute(statements);
     };

@@ -43,8 +43,6 @@ interface ProjectOverviewPageProps {
   onEditProject: () => void;
 }
 
-// Each Immediate attention count opens the project's own list page with the
-// filters that reproduce that count.
 const attentionPresets: Record<ImmediateAttentionItem, ListFilterPreset> = {
   critical_issues: { page: "Issues", status: "active", priority: "critical" },
   overdue_issues: { page: "Issues", status: "overdue", priority: "all" },

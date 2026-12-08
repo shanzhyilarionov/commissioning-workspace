@@ -41,8 +41,6 @@ import { getErrorMessage } from "../services/errors";
 interface ChecklistsTestsPageProps {
   currentProject: Project;
   filterPreset?: TestRecordFilterPreset | null;
-  // Changes whenever the page is opened from navigation, which returns from
-  // an open test record to the list.
   navigationRequestId: number;
 }
 

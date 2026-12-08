@@ -50,8 +50,6 @@ export function useFixedHeaderTableLayout(
         hasVerticalOverflow,
       );
 
-      // Edge numeric columns use the heading as their spacing reference.
-      // The scrollport already excludes native scrollbar space.
       const headerRow = tableElement.tHead?.rows[0];
 
       for (const [edge, heading] of [
@@ -73,8 +71,6 @@ export function useFixedHeaderTableLayout(
         }
       }
 
-      // Keep textual cells left aligned inside one shared trailing content width.
-      // Its widest heading/value retains the fixed inset from the content frame.
       const lastHeading = headerRow?.cells[headerRow.cells.length - 1];
       if (lastHeading && !lastHeading.classList.contains("numeric-column")) {
         const range = document.createRange();
@@ -84,7 +80,6 @@ export function useFixedHeaderTableLayout(
           const cell = row.cells[row.cells.length - 1];
           if (!cell) continue;
           range.selectNodeContents(cell);
-          // Measure an action group itself, excluding any open popup overflow.
           const bounds = cell.firstElementChild?.getBoundingClientRect() ??
             range.getBoundingClientRect();
           contentWidth = Math.max(contentWidth, bounds.width);

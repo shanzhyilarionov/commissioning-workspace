@@ -316,7 +316,6 @@ export async function deleteAsset(assetId: string): Promise<void> {
   );
 }
 
-// Guards links from other records to an asset in a different project.
 export async function assertAssetBelongsToProject(
   projectId: string,
   assetId: string | null,
