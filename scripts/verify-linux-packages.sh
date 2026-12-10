@@ -16,6 +16,7 @@ if [[ ${#debs[@]} -ne 1 || ${#appimages[@]} -ne 1 ]]; then
 fi
 
 expected_version="$(node -p "JSON.parse(require('fs').readFileSync('src-tauri/tauri.conf.json', 'utf8')).version")"
+identifier="$(node -p "JSON.parse(require('fs').readFileSync('src-tauri/tauri.conf.json', 'utf8')).identifier")"
 [[ "$(dpkg-deb --field "${debs[0]}" Version)" == "$expected_version" ]]
 [[ "$(dpkg-deb --field "${debs[0]}" Architecture)" == amd64 ]]
 dpkg-deb --info "${debs[0]}"
@@ -51,6 +52,17 @@ verify_launch() {
   cat "$scratch/$label.log"
   if [[ "$status" -ne 124 ]]; then
     printf '%s\n' "$label startup failed with exit status $status (expected timeout 124)." >&2
+    return 1
+  fi
+
+  printf '%s\n' "Files created by the $label launch:"
+  find "$scratch/$label" -path '*/EBWebView' -prune -o -type f -print | sed "s#^$scratch/$label/##" | sort
+
+  # The first launch runs an automatic backup on the backend, which reads the
+  # same database the frontend creates, so a backup proves both share one store.
+  local backups=("$scratch/$label/data/$identifier/backups/automatic/"*.cwb)
+  if [[ ${#backups[@]} -ne 1 ]]; then
+    printf '%s\n' "$label did not create exactly one automatic backup on first launch." >&2
     return 1
   fi
   printf '%s\n' "$label startup smoke test passed."
