@@ -6,9 +6,14 @@ use tempfile::TempDir;
 pub(crate) const DATABASE_FILE_NAME: &str = "commissioning-workspace.db";
 pub(crate) const PROJECTS_DIRECTORY_NAME: &str = "projects";
 
+/// The directory holding the workspace database and managed documents.
+///
+/// tauri-plugin-sql always opens SQLite databases in the app config directory,
+/// so backend commands must use the same directory to see the same database.
+/// The config and data directories coincide on macOS and Windows but not on Linux.
 pub(crate) fn application_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path()
-        .app_data_dir()
+        .app_config_dir()
         .map_err(|error| format!("Failed to resolve the application data directory: {error}"))
 }
 
