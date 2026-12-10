@@ -1,0 +1,7 @@
+# Keep LF on every platform. Migration SQL is embedded from source and
+# checksummed by the SQL plugin, so its bytes must match across builds.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.icns binary
