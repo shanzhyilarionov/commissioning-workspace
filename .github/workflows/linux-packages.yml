@@ -69,11 +69,13 @@ jobs:
         run: bash scripts/verify-linux-packages.sh
 
       - name: Generate package checksums
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         run: |
           cd src-tauri/target/release/bundle
           sha256sum deb/*.deb appimage/*.AppImage > SHA256SUMS
 
       - name: Upload Linux installers
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: commissioning-workspace-linux-x86_64-${{ github.sha }}
