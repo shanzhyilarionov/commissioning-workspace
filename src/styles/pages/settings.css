@@ -561,8 +561,9 @@
 
 .restore-backup-details {
   display: grid;
-  gap: 0;
+  gap: 8px;
   margin: 0;
+  padding: 10px;
   border: 1px solid var(--color-border-subtle);
   border-radius: 7px;
 }
@@ -571,12 +572,6 @@
   display: grid;
   grid-template-columns: 92px minmax(0, 1fr);
   gap: 12px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-
-.restore-backup-details > div:last-child {
-  border-bottom: 0;
 }
 
 .restore-backup-details dt,
