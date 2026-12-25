@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Commissioning Workspace User Manual</title>
+  <link rel="stylesheet" href="manual.css">
+</head>
+<body>
+
+<!--
+  Text styles
+  - Use only .title, .heading, body text (no class) and .small, plus .ui for interface labels.
+
+  Chapters
+  - Each chapter is a <section class="chapter"> whose id matches its entry in the contents.
+  - The build script warns about chapters in the contents that are not written yet.
+  - Refer to another chapter as <a class="xref" href="#id">chapter N</a>. The build fails if N does not match the chapter the link goes to.
+
+  Topics
+  - Each topic is a heading, at most one lead sentence, then numbered steps with one action each.
+  - Facts and explanations go after the steps in a .terms list, with a short keyword on the left. Wrap each dt and its dd in a div.
+  - Reference lists, such as statuses, get their own topic.
+
+  Quick reference
+  - One page, at the back. Each .qrh line is what to do on the left and where to do it on the right.
+  - It only points to things the chapters explain. Change it whenever a chapter changes a label or a step.
+
+  Screenshots
+  - The manual has none. See screenshots.md for why, before adding one.
+  - Name every screen, panel, button and field exactly as the app shows it, so readers can find it without a picture.
+-->
+
+<!-- ============================== Cover ============================== -->
+
+<section class="cover">
+  <div class="cover-mark">
+    <img class="cover-logo" src="images/cover-logo.png" alt="Commissioning Workspace">
+
+    <div class="cover-text">
+      <h1 class="heading">User Manual</h1>
+      <p class="small">
+        Version <span data-manual="version">draft</span> · <span data-manual="date">unpublished</span>
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================= Contents ============================= -->
+
+<section class="contents">
+  <h2 class="title">Contents</h2>
+  <p class="contents-intro">
+    The chapters follow the order in which you use the app, from first steps to day-to-day upkeep.
+  </p>
+
+  <ol class="contents-list">
+    <li>
+      <a class="contents-entry" href="#understand">
+        <span class="contents-number heading">1</span>
+        <span class="heading">Understand</span>
+        <p>What the app is for and the ideas it is built on.</p>
+      </a>
+    </li>
+    <li>
+      <a class="contents-entry" href="#install">
+        <span class="contents-number heading">2</span>
+        <span class="heading">Install</span>
+        <p>Install and update the app on Windows, macOS or Linux.</p>
+      </a>
+    </li>
+    <li>
+      <a class="contents-entry" href="#structure">
+        <span class="contents-number heading">3</span>
+        <span class="heading">Structure</span>
+        <p>Set up a project and its systems, subsystems and assets.</p>
+      </a>
+    </li>
+    <li>
+      <a class="contents-entry" href="#execute">
+        <span class="contents-number heading">4</span>
+        <span class="heading">Execute</span>
+        <p>Run checklists and tests, and record the results.</p>
+      </a>
+    </li>
+    <li>
+      <a class="contents-entry" href="#monitor">
+        <span class="contents-number heading">5</span>
+        <span class="heading">Monitor</span>
+        <p>Track progress, issues and readiness for handover.</p>
+      </a>
+    </li>
+    <li>
+      <a class="contents-entry" href="#deliver">
+        <span class="contents-number heading">6</span>
+        <span class="heading">Deliver</span>
+        <p>Produce reports and turnover packages.</p>
+      </a>
+    </li>
+    <li>
+      <a class="contents-entry" href="#maintain">
+        <span class="contents-number heading">7</span>
+        <span class="heading">Maintain</span>
+        <p>Back up, restore and look after your workspace data.</p>
+      </a>
+    </li>
+    <li>
+      <a class="contents-entry" href="#quick-reference">
+        <span class="contents-number heading">A</span>
+        <span class="heading">Quick reference</span>
+        <p>The common procedures on one page.</p>
+      </a>
+    </li>
+  </ol>
+</section>
+
+<!-- ======================= Chapter 1: Understand ======================= -->
+
+<section class="chapter" id="understand">
+  <header class="chapter-head">
+    <p class="small">Chapter 1</p>
+    <h2 class="title">Understand</h2>
+    <p>
+      Commissioning Workspace keeps the whole commissioning record of a project in one place, from the first checklist to the handover of each system.
+    </p>
+  </header>
+
+  <section class="topic">
+    <h3 class="heading">Key concepts</h3>
+    <dl class="terms">
+      <div>
+        <dt>Project</dt>
+        <dd>Everything recorded for one commissioning job.</dd>
+      </div>
+      <div>
+        <dt>System, subsystem</dt>
+        <dd>The parts a project is divided into, such as an electrical system and its low-voltage subsystem.</dd>
+      </div>
+      <div>
+        <dt>Asset</dt>
+        <dd>A single piece of equipment, identified by its tag, such as P-101.</dd>
+      </div>
+      <div>
+        <dt>Test record</dt>
+        <dd>A checklist or functional test made of items, each marked Pass, Fail or N/A, and signed off when complete.</dd>
+      </div>
+      <div>
+        <dt>Issue</dt>
+        <dd>A problem to resolve, with a priority, an owner and a due date.</dd>
+      </div>
+      <div>
+        <dt>Document</dt>
+        <dd>A file such as a drawing or certificate, with a category, revision and status.</dd>
+      </div>
+      <div>
+        <dt>Readiness blocker</dt>
+        <dd>Unfinished work that holds a system or subsystem back from its next stage.</dd>
+      </div>
+      <div>
+        <dt>Turnover package</dt>
+        <dd>A frozen copy of a system's or subsystem's records, issued as a PDF.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Stages and readiness</h3>
+    <p>Each system and each subsystem has its own stage, and moves forward one stage at a time.</p>
+
+    <dl class="terms">
+      <div>
+        <dt>In progress</dt>
+        <dd>Always allowed.</dd>
+      </div>
+      <div>
+        <dt>Ready and later</dt>
+        <dd>Only when no readiness blockers remain. <a class="xref" href="#monitor">Chapter 5</a> lists them.</dd>
+      </div>
+      <div>
+        <dt>Forced change</dt>
+        <dd>Possible with a reason, when work has to move on regardless.</dd>
+      </div>
+      <div>
+        <dt>Stage records</dt>
+        <dd>Every stage change is recorded, forced or not.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">How the work flows</h3>
+    <p>Each system goes through the same steps, from setup to handover. Every part is explained in the chapter shown.</p>
+    <svg class="diagram" viewBox="0 0 174 107.5" width="174mm" height="107.5mm" role="img" aria-labelledby="workflow-title">
+      <title id="workflow-title">Set up the identity, project, systems and assets. Test each asset: record results, sign off passed records, and raise an issue, fix the fault and test again when an item fails. Advance each system from Not started through In progress, Ready and Commissioned, then create a final package and mark it as handed over.</title>
+      <defs>
+        <marker id="arrowhead" viewBox="0 0 6 6" refX="5.5" refY="3" markerWidth="1.9" markerHeight="1.9" markerUnits="userSpaceOnUse" orient="auto">
+          <path d="M0 0.4 L5.6 3 L0 5.6 Z"/>
+        </marker>
+      </defs>
+      <text class="diagram-lane" x="0" y="2"><tspan class="diagram-lane-name">Set up</tspan>  <a class="xref" href="#structure">Chapter 3</a></text>
+      <rect class="diagram-box" x="0" y="6" width="29" height="9" rx="1.2"/>
+      <text x="14.5" y="10.5" text-anchor="middle">Identity</text>
+      <line class="diagram-arrow" x1="29.8" y1="10.5" x2="35.45" y2="10.5"/>
+      <rect class="diagram-box" x="36.25" y="6" width="29" height="9" rx="1.2"/>
+      <text x="50.75" y="10.5" text-anchor="middle">Project</text>
+      <line class="diagram-arrow" x1="66.05" y1="10.5" x2="71.7" y2="10.5"/>
+      <rect class="diagram-box" x="72.5" y="6" width="29" height="9" rx="1.2"/>
+      <text x="87" y="10.5" text-anchor="middle">Systems</text>
+      <line class="diagram-arrow" x1="102.3" y1="10.5" x2="107.95" y2="10.5"/>
+      <rect class="diagram-box" x="108.75" y="6" width="29" height="9" rx="1.2"/>
+      <text x="123.25" y="10.5" text-anchor="middle">Assets</text>
+      <text class="diagram-lane" x="0" y="27"><tspan class="diagram-lane-name">Test each asset</tspan>  <a class="xref" href="#execute">Chapter 4</a></text>
+      <rect class="diagram-box" x="0" y="31" width="29" height="9" rx="1.2"/>
+      <text x="14.5" y="35.5" text-anchor="middle">Test record</text>
+      <line class="diagram-arrow" x1="29.8" y1="35.5" x2="35.45" y2="35.5"/>
+      <rect class="diagram-box" x="36.25" y="31" width="29" height="9" rx="1.2"/>
+      <text x="50.75" y="35.5" text-anchor="middle">Record result</text>
+      <line class="diagram-arrow" x1="66.05" y1="35.5" x2="71.7" y2="35.5"/>
+      <rect class="diagram-box" x="72.5" y="31" width="29" height="9" rx="1.2"/>
+      <text x="87" y="35.5" text-anchor="middle">Sign off</text>
+      <text class="diagram-label" x="68.875" y="29.4" text-anchor="middle">Pass</text>
+      <line class="diagram-arrow" x1="50.75" y1="40.8" x2="50.75" y2="51.2"/>
+      <text class="diagram-label" x="52.35" y="46" text-anchor="start">Fail</text>
+      <rect class="diagram-box" x="36.25" y="52" width="29" height="9" rx="1.2"/>
+      <text x="50.75" y="56.5" text-anchor="middle">Create issue</text>
+      <line class="diagram-arrow" x1="35.45" y1="56.5" x2="29.8" y2="56.5"/>
+      <rect class="diagram-box" x="0" y="52" width="29" height="9" rx="1.2"/>
+      <text x="14.5" y="56.5" text-anchor="middle">Fix the fault</text>
+      <line class="diagram-arrow" x1="14.5" y1="51.2" x2="14.5" y2="40.8"/>
+      <text class="diagram-label" x="16.1" y="46" text-anchor="start">Test again</text>
+      <text class="diagram-lane" x="0" y="73"><tspan class="diagram-lane-name">Advance each system</tspan>  <a class="xref" href="#monitor">Chapter 5</a>, <a class="xref" href="#deliver">Chapter 6</a></text>
+      <text class="diagram-lane" x="72.5" y="73">From Ready on: no blockers, or a forced change with a reason</text>
+      <rect class="diagram-box" x="0" y="77" width="29" height="9" rx="1.2"/>
+      <text x="14.5" y="81.5" text-anchor="middle">Not started</text>
+      <line class="diagram-arrow" x1="29.8" y1="81.5" x2="35.45" y2="81.5"/>
+      <rect class="diagram-box" x="36.25" y="77" width="29" height="9" rx="1.2"/>
+      <text x="50.75" y="81.5" text-anchor="middle">In progress</text>
+      <line class="diagram-arrow" x1="66.05" y1="81.5" x2="71.7" y2="81.5"/>
+      <rect class="diagram-box" x="72.5" y="77" width="29" height="9" rx="1.2"/>
+      <text x="87" y="81.5" text-anchor="middle">Ready</text>
+      <line class="diagram-arrow" x1="102.3" y1="81.5" x2="107.95" y2="81.5"/>
+      <rect class="diagram-box" x="108.75" y="77" width="29" height="9" rx="1.2"/>
+      <text x="123.25" y="81.5" text-anchor="middle">Commissioned</text>
+      <line class="diagram-arrow" x1="123.25" y1="86.8" x2="123.25" y2="97.2"/>
+      <rect class="diagram-box" x="108.75" y="98" width="29" height="9" rx="1.2"/>
+      <text x="123.25" y="102.5" text-anchor="middle">Final package</text>
+      <line class="diagram-arrow" x1="138.55" y1="102.5" x2="144.2" y2="102.5"/>
+      <rect class="diagram-box" x="145" y="98" width="29" height="9" rx="1.2"/>
+      <text x="159.5" y="102.5" text-anchor="middle">Handed over</text>
+    </svg>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Where your data lives</h3>
+    <dl class="terms">
+      <div>
+        <dt>Storage</dt>
+        <dd>On this computer. There is no account, and no internet connection is needed.</dd>
+      </div>
+      <div>
+        <dt>Activity history</dt>
+        <dd>Every change is recorded under the name you set as your identity. See <a class="xref" href="#structure">chapter 3</a>.</dd>
+      </div>
+      <div>
+        <dt>Backups</dt>
+        <dd>Make them regularly. See <a class="xref" href="#maintain">chapter 7</a>.</dd>
+      </div>
+    </dl>
+  </section>
+</section>
+
+<!-- ======================== Chapter 2: Install ======================== -->
+
+<section class="chapter" id="install">
+  <header class="chapter-head">
+    <p class="small">Chapter 2</p>
+    <h2 class="title">Install</h2>
+    <p>
+      Install and update the app on Windows, macOS or Linux.
+    </p>
+  </header>
+
+  <section class="topic">
+    <h3 class="heading">Before you start</h3>
+    <ul class="list">
+      <li>You need Windows 10 or 11 (64-bit), a Mac with Apple silicon, or a 64-bit Linux desktop such as Ubuntu 22.04 or later.</li>
+      <li>On Windows, you do not need administrator rights. If Microsoft Edge WebView2 is missing, setup downloads it, which needs an internet connection.</li>
+      <li>After installation, the app works without an internet connection.</li>
+    </ul>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Install on Windows</h3>
+    <ol class="steps">
+      <li>Run the setup file:<br><code>Commissioning Workspace_<span data-manual="version">x.y.z</span>_x64-setup.exe</code></li>
+      <li>If Windows shows <span class="ui">Windows protected your PC</span>, click <span class="ui">More info</span>, then <span class="ui">Run anyway</span>.</li>
+      <li>Follow the setup wizard and click <span class="ui">Install</span>, then <span class="ui">Finish</span>.</li>
+    </ol>
+    <p>Open the app from the Start menu.</p>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Install on macOS</h3>
+    <ol class="steps">
+      <li>Open the disk image:<br><code>Commissioning Workspace_<span data-manual="version">x.y.z</span>_aarch64.dmg</code></li>
+      <li>Drag <span class="ui">Commissioning Workspace</span> into <span class="ui">Applications</span>.</li>
+      <li>Open the app from Applications. The first time, macOS says it cannot verify the app. This is expected, because the app is not notarized by Apple. Click <span class="ui">Done</span>, open <span class="ui">System Settings</span>, go to <span class="ui">Privacy &amp; Security</span>, click <span class="ui">Open Anyway</span> and confirm.</li>
+    </ol>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Install on Linux</h3>
+    <dl class="terms">
+      <div>
+        <dt>Debian, Ubuntu</dt>
+        <dd>Install the <code>.deb</code> package, then open the app from your applications menu:<br><code>sudo apt install ./commissioning-workspace_<span data-manual="version">x.y.z</span>_amd64.deb</code></dd>
+      </div>
+      <div>
+        <dt>Other distributions</dt>
+        <dd>Make the <code>.AppImage</code> file executable with <code>chmod +x</code>, then run it.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Update the app</h3>
+    <ol class="steps">
+      <li>Create a backup, as described in <a class="xref" href="#maintain">chapter 7</a>.</li>
+      <li>Install the new version the same way as above. Your workspace and settings stay in place.</li>
+    </ol>
+  </section>
+</section>
+
+<!-- ======================= Chapter 3: Structure ======================= -->
+
+<section class="chapter" id="structure">
+  <header class="chapter-head">
+    <p class="small">Chapter 3</p>
+    <h2 class="title">Structure</h2>
+    <p>
+      Tell the app who you are, then create a project and divide it into systems, subsystems and assets.
+    </p>
+  </header>
+
+  <section class="topic">
+    <h3 class="heading">Set your identity</h3>
+    <ol class="steps">
+      <li>Open <span class="ui">Settings</span>. Under <span class="ui">Identity</span>, enter your name as <span class="ui">Operator</span>, and fill in <span class="ui">Organization</span> and <span class="ui">Role / Title</span>.</li>
+      <li>Click <span class="ui">Save identity</span>.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>Operator</dt>
+        <dd>Recorded with every change you make, and filled in for you as <span class="ui">Reopened by</span> when you reopen a record, and as <span class="ui">Prepared by</span> on turnover packages. Until it is set, changes are recorded as <span class="ui">Local operator</span>.</dd>
+      </div>
+      <div>
+        <dt>Organization, role</dt>
+        <dd>Printed on PDF reports. See <a class="xref" href="#deliver">chapter 6</a>.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Create a project</h3>
+    <ol class="steps">
+      <li>The first time, click <span class="ui">Create project</span> on the welcome screen. Later, open <span class="ui">Projects</span> and click <span class="ui">New project</span>.</li>
+      <li>Enter a <span class="ui">Project name</span>. <span class="ui">Client</span>, <span class="ui">Location</span> and <span class="ui">Description</span> are optional.</li>
+      <li>Click <span class="ui">Create project</span>.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>Switch project</dt>
+        <dd>Choose it under <span class="ui">Current project</span> in the sidebar.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Manage projects</h3>
+    <p>The <span class="ui">Projects</span> page lists your projects.</p>
+    <dl class="terms">
+      <div>
+        <dt>Open</dt>
+        <dd>Makes the project the current project.</dd>
+      </div>
+      <div>
+        <dt>Edit</dt>
+        <dd>Changes its details and its status: <span class="ui">Active</span>, <span class="ui">Completed</span> or <span class="ui">Archived</span>. The <span class="ui">Home</span> page compares active projects only.</dd>
+      </div>
+      <div>
+        <dt>⋯ menu</dt>
+        <dd><span class="ui">Archive project</span>, or <span class="ui">Restore project</span> for an archived one, and <span class="ui">Delete project</span>.</dd>
+      </div>
+      <div>
+        <dt>Search, filter</dt>
+        <dd>Search by name, client or location. The status filter shows active projects only, until you change it.</dd>
+      </div>
+      <div>
+        <dt>Delete project</dt>
+        <dd>Permanently removes everything recorded in the project.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Add systems and subsystems</h3>
+    <ol class="steps">
+      <li>Open <span class="ui">Systems</span> and click <span class="ui">New system</span>.</li>
+      <li>Enter a <span class="ui">Name</span>, and optionally a short <span class="ui">Code</span> and a <span class="ui">Description</span>. Click <span class="ui">Create system</span>.</li>
+      <li>Click the system to open it.</li>
+      <li>Click <span class="ui">New subsystem</span>, fill in the same fields and click <span class="ui">Create subsystem</span>.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>System row</dt>
+        <dd>Its stage and number of blockers, <span class="ui">Review</span> (see <a class="xref" href="#monitor">chapter 5</a>), <span class="ui">Edit</span>, and a <span class="ui">⋯</span> menu with <span class="ui">View assets</span> and <span class="ui">Delete system</span>.</dd>
+      </div>
+      <div>
+        <dt>Subsystem row</dt>
+        <dd><span class="ui">Review</span>, <span class="ui">Edit</span>, and a <span class="ui">⋯</span> menu with <span class="ui">View system assets</span> and <span class="ui">Delete subsystem</span>.</dd>
+      </div>
+      <div>
+        <dt>Deleting</dt>
+        <dd>Deleting a system also deletes its subsystems, and their assets stay without a system. Deleting a subsystem keeps its assets in the system.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Add assets</h3>
+    <ol class="steps">
+      <li>Open <span class="ui">Assets</span> and click <span class="ui">New asset</span>.</li>
+      <li>Enter the equipment <span class="ui">Tag</span> and <span class="ui">Asset name</span>. <span class="ui">Asset type</span> and <span class="ui">Description</span> are optional.</li>
+      <li>Choose a <span class="ui">System</span>, and a <span class="ui">Subsystem</span> if the asset belongs to one. To create one without leaving the dialog, choose <span class="ui">New system…</span> or <span class="ui">New subsystem…</span>.</li>
+      <li>Set the <span class="ui">Status</span> and click <span class="ui">Create asset</span>.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>Filters</dt>
+        <dd>By system, including <span class="ui">No system</span>, and by status.</dd>
+      </div>
+      <div>
+        <dt>Row actions</dt>
+        <dd><span class="ui">Edit</span>, and a <span class="ui">⋯</span> menu with <span class="ui">Delete asset</span>.</dd>
+      </div>
+      <div>
+        <dt>Delete asset</dt>
+        <dd>Its test records, issues and documents stay, but no longer count towards any system's readiness.</dd>
+      </div>
+      <div>
+        <dt>Unassigned assets</dt>
+        <dd>Counted on the <span class="ui">Systems</span> page. Assign them before testing, so they count towards readiness.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Asset status</h3>
+    <p>You set each asset's status yourself. The app never changes it.</p>
+    <dl class="terms">
+      <div>
+        <dt>Not started</dt>
+        <dd>No work has started on the asset.</dd>
+      </div>
+      <div>
+        <dt>In progress</dt>
+        <dd>Installation or testing is under way.</dd>
+      </div>
+      <div>
+        <dt>Completed</dt>
+        <dd>All work is done. A system or subsystem cannot pass <span class="ui">In progress</span> until all its assets are completed.</dd>
+      </div>
+      <div>
+        <dt>Blocked</dt>
+        <dd>Work cannot continue. Listed under <span class="ui">Immediate attention</span>. See <a class="xref" href="#monitor">chapter 5</a>.</dd>
+      </div>
+    </dl>
+  </section>
+</section>
+
+<!-- ======================== Chapter 4: Execute ======================== -->
+
+<section class="chapter" id="execute">
+  <header class="chapter-head">
+    <p class="small">Chapter 4</p>
+    <h2 class="title">Execute</h2>
+    <p>
+      Record checklists and functional tests against your assets, raise issues for anything that fails, and keep the project's documents in one place.
+    </p>
+  </header>
+
+  <section class="topic">
+    <h3 class="heading">Create a test record</h3>
+    <ol class="steps">
+      <li>Open <span class="ui">Checklists &amp; Tests</span> and click <span class="ui">New record</span>.</li>
+      <li>Enter a <span class="ui">Title</span>, choose the <span class="ui">Type</span>, <span class="ui">Checklist</span> or <span class="ui">Functional test</span>, and choose the <span class="ui">Asset</span> it covers.</li>
+      <li>Click <span class="ui">Create record</span>, then click the record to open it.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>Asset</dt>
+        <dd>Link every record to one, or it does not count towards readiness.</dd>
+      </div>
+      <div>
+        <dt>Filters</dt>
+        <dd>By type, and by status, including <span class="ui">Has failed items</span>.</dd>
+      </div>
+      <div>
+        <dt>Row actions</dt>
+        <dd><span class="ui">Edit</span>, and a <span class="ui">⋯</span> menu with <span class="ui">Delete record</span>. A signed record cannot be edited, and a record that has ever been signed cannot be deleted.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Record results</h3>
+    <ol class="steps">
+      <li>Click <span class="ui">Add item</span>, describe the check, add its <span class="ui">Acceptance criteria</span> and click <span class="ui">Add item</span>.</li>
+      <li>To record a result, click <span class="ui">Edit</span> on the item, set <span class="ui">Result</span> to <span class="ui">Pass</span>, <span class="ui">Fail</span> or <span class="ui">N/A</span>, and click <span class="ui">Save changes</span>.</li>
+      <li>For each failed item, click <span class="ui">Create issue</span>.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>Notes</dt>
+        <dd>For readings and observations. They are printed in the record's report.</dd>
+      </div>
+      <div>
+        <dt>Create issue</dt>
+        <dd>Raises a high-priority issue for the record's asset, titled after the item, such as <span class="ui">Test failure: Valve tag matches</span>, and links it to the item.</dd>
+      </div>
+      <div>
+        <dt>Failed items</dt>
+        <dd>Stay blockers until you fix the fault, test again and change the result.</dd>
+      </div>
+      <div>
+        <dt>Item actions</dt>
+        <dd><span class="ui">Edit</span>, and a <span class="ui">⋯</span> menu with <span class="ui">Delete item</span>. Search the items, or filter them by result.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Record status</h3>
+    <p>The app sets a record's status from its items.</p>
+    <dl class="terms">
+      <div>
+        <dt>Not started</dt>
+        <dd>No item has a result yet.</dd>
+      </div>
+      <div>
+        <dt>In progress</dt>
+        <dd>Some items have results, and none has failed.</dd>
+      </div>
+      <div>
+        <dt>Blocked</dt>
+        <dd>At least one item has failed.</dd>
+      </div>
+      <div>
+        <dt>Completed</dt>
+        <dd>The record is signed off.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Sign off a record</h3>
+    <p>The record needs at least one item, a result for every item, and a linked issue for every failed item.</p>
+    <ol class="steps">
+      <li>Click <span class="ui">Complete record</span>.</li>
+      <li>Enter <span class="ui">Executed by</span>, the <span class="ui">Execution date</span> and <span class="ui">Signed off by</span>. <span class="ui">Witnessed by</span> and <span class="ui">Completion notes</span> are optional.</li>
+      <li>Click <span class="ui">Complete and sign</span>. The record is locked.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>Reopen</dt>
+        <dd>To change a signed record, click <span class="ui">Reopen</span>, check <span class="ui">Reopened by</span>, enter a <span class="ui">Reason</span> and click <span class="ui">Preserve and reopen</span>. The signed version is kept under <span class="ui">Revision history</span>.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Track issues</h3>
+    <ol class="steps">
+      <li>To record a problem that did not come from a test, open <span class="ui">Issues</span> and click <span class="ui">New issue</span>.</li>
+      <li>Enter a <span class="ui">Title</span>, choose the <span class="ui">Asset</span> and <span class="ui">Priority</span>, and fill in the <span class="ui">Owner</span> and <span class="ui">Due date</span>. Click <span class="ui">Create issue</span>.</li>
+      <li>As work progresses, click <span class="ui">Edit</span> and move the <span class="ui">Status</span> through <span class="ui">Open</span>, <span class="ui">In progress</span>, <span class="ui">Resolved</span> and <span class="ui">Closed</span>.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>Active, Overdue</dt>
+        <dd>Active means open or in progress. Overdue means active and past its due date. Filter the list by either.</dd>
+      </div>
+      <div>
+        <dt>⋯ menu</dt>
+        <dd><span class="ui">Mark resolved</span>, or <span class="ui">Reopen issue</span> for a resolved or closed one. <span class="ui">Delete issue</span> only while it is active.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Keep documents</h3>
+    <ol class="steps">
+      <li>Open <span class="ui">Documents</span>, click <span class="ui">Import document</span> and choose the file. The app keeps its own copy.</li>
+      <li>Enter a <span class="ui">Title</span> and <span class="ui">Revision</span>, and choose the <span class="ui">Category</span>, <span class="ui">Status</span> and <span class="ui">Linked asset</span>.</li>
+      <li>Tick <span class="ui">Required for readiness</span> if the asset's system and subsystem cannot be ready until it is approved.</li>
+      <li>Click <span class="ui">Import document</span>.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>New revision</dt>
+        <dd>Import it as a new document, and set the old one to <span class="ui">Superseded</span>.</dd>
+      </div>
+      <div>
+        <dt>Row actions</dt>
+        <dd><span class="ui">Open</span> in its own app, <span class="ui">Edit</span>, and a <span class="ui">⋯</span> menu with <span class="ui">Show in folder</span> and <span class="ui">Delete document</span>.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Document status</h3>
+    <dl class="terms">
+      <div>
+        <dt>Draft, For review</dt>
+        <dd>Still being prepared or checked.</dd>
+      </div>
+      <div>
+        <dt>Approved</dt>
+        <dd>Accepted. Locked, cannot be deleted, and can only change to <span class="ui">Superseded</span>.</dd>
+      </div>
+      <div>
+        <dt>Superseded</dt>
+        <dd>Replaced by a newer revision. Read-only, and cannot be opened or deleted.</dd>
+      </div>
+    </dl>
+  </section>
+</section>
+
+<!-- ======================== Chapter 5: Monitor ======================== -->
+
+<section class="chapter" id="monitor">
+  <header class="chapter-head">
+    <p class="small">Chapter 5</p>
+    <h2 class="title">Monitor</h2>
+    <p>
+      See how a project is progressing, find what needs attention, and move systems and subsystems through their stages.
+    </p>
+  </header>
+
+  <section class="topic">
+    <h3 class="heading">Project overview</h3>
+    <p>Open <span class="ui">Overview</span> in the sidebar. From top to bottom, it shows:</p>
+    <dl class="terms">
+      <div>
+        <dt>Asset completion</dt>
+        <dd>The share of assets that are <span class="ui">Completed</span>.</dd>
+      </div>
+      <div>
+        <dt>Assessed test pass rate</dt>
+        <dd>Passed items as a share of items marked <span class="ui">Pass</span> or <span class="ui">Fail</span>. Pending and N/A items are left out.</dd>
+      </div>
+      <div>
+        <dt>Active issues</dt>
+        <dd>Open and in-progress issues, and how many are critical or overdue.</dd>
+      </div>
+      <div>
+        <dt>System commissioning</dt>
+        <dd>The share of systems that are <span class="ui">Commissioned</span> or <span class="ui">Handed over</span>.</dd>
+      </div>
+      <div>
+        <dt>Immediate attention</dt>
+        <dd>Critical and overdue active issues, failed test items and blocked assets. An issue that is both critical and overdue is counted in both.</dd>
+      </div>
+      <div>
+        <dt>Deliverables readiness</dt>
+        <dd>Required documents approved, test records signed off and subsystems handed over, each with its <span class="ui">Total</span>, <span class="ui">Outstanding</span> and <span class="ui">Ready</span>.</dd>
+      </div>
+      <div>
+        <dt>Systems, Subsystems</dt>
+        <dd>Charts of how many are at each stage.</dd>
+      </div>
+      <div>
+        <dt>Recent activity</dt>
+        <dd>The latest changes, with who made them and when.</dd>
+      </div>
+      <div>
+        <dt>Project details</dt>
+        <dd>Client, location, description and dates. <span class="ui">Edit details</span> changes them.</dd>
+      </div>
+    </dl>
+    <p>Click any figure, count or row to open the records behind it.</p>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Activity history</h3>
+    <ol class="steps">
+      <li>On the <span class="ui">Overview</span> page, click <span class="ui">View all</span> under <span class="ui">Recent activity</span>.</li>
+      <li>Search for a record, operator or reason, or filter by record type and action.</li>
+      <li>Click an entry to see its details.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>Entry details</dt>
+        <dd>Who made the change and when, each changed field before and after, and any reason. <span class="ui">Open record</span> goes to the record.</dd>
+      </div>
+      <div>
+        <dt>Export CSV</dt>
+        <dd>Saves the entries the list currently shows.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">All projects</h3>
+    <p>The <span class="ui">Home</span> page shows the whole workspace.</p>
+    <dl class="terms">
+      <div>
+        <dt>Totals</dt>
+        <dd>Figures and charts count every project, including archived ones. Only <span class="ui">Projects requiring attention</span> and <span class="ui">Project performance</span> count active projects only.</dd>
+      </div>
+      <div>
+        <dt>Projects requiring attention</dt>
+        <dd>Active projects with critical or overdue issues, failed test items or blocked assets.</dd>
+      </div>
+      <div>
+        <dt>Workspace activity</dt>
+        <dd>How many records were created and closed out each day.</dd>
+      </div>
+      <div>
+        <dt>Continue working</dt>
+        <dd>Returns to the project and page you last used.</dd>
+      </div>
+      <div>
+        <dt>Project performance</dt>
+        <dd>Compares active projects. Click one to open its overview.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Review readiness</h3>
+    <ol class="steps">
+      <li>Open <span class="ui">Systems</span>. The <span class="ui">Stage</span> and <span class="ui">Blockers</span> columns show where each system stands.</li>
+      <li>Click <span class="ui">Review</span> on a system. For a subsystem, open its system first, then click <span class="ui">Review</span> on the subsystem.</li>
+      <li>In the <span class="ui">Readiness review</span>, click a blocker to go to the record that causes it.</li>
+    </ol>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Blocker types</h3>
+    <p>A system's blockers cover all its assets, including those in its subsystems. Only records, issues and documents linked to an asset count.</p>
+    <dl class="terms">
+      <div>
+        <dt>Structure</dt>
+        <dd>No asset is assigned. Assign one, as described in <a class="xref" href="#structure">chapter 3</a>.</dd>
+      </div>
+      <div>
+        <dt>Asset</dt>
+        <dd>An asset is not completed. Set its status to <span class="ui">Completed</span> when its work is done.</dd>
+      </div>
+      <div>
+        <dt>Pending test</dt>
+        <dd>A test item has no result. Record one.</dd>
+      </div>
+      <div>
+        <dt>Failed test</dt>
+        <dd>A test item failed. Fix the fault, test again and change the result.</dd>
+      </div>
+      <div>
+        <dt>Unsigned record</dt>
+        <dd>A test record is not signed off. Sign it off.</dd>
+      </div>
+      <div>
+        <dt>Critical issue</dt>
+        <dd>A critical issue is open or in progress. Resolve or close it.</dd>
+      </div>
+      <div>
+        <dt>Required document</dt>
+        <dd>A required document is not approved. Approve it.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Advance a stage</h3>
+    <ol class="steps">
+      <li>Under <span class="ui">Advance stage</span> in the review, enter your name in <span class="ui">Recorded by</span>. A <span class="ui">Reason</span> is optional.</li>
+      <li>Click the button for the next stage, such as <span class="ui">Mark as ready</span>. It is added to <span class="ui">Stage records</span>.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>Blockers remain</dt>
+        <dd>The button is disabled. To move on anyway, tick <span class="ui">Force this transition</span> and enter a reason. The blockers are saved with the change.</dd>
+      </div>
+      <div>
+        <dt>Order</dt>
+        <dd>Stages cannot be skipped or moved back.</dd>
+      </div>
+    </dl>
+  </section>
+</section>
+
+<!-- ======================== Chapter 6: Deliver ======================== -->
+
+<section class="chapter" id="deliver">
+  <header class="chapter-head">
+    <p class="small">Chapter 6</p>
+    <h2 class="title">Deliver</h2>
+    <p>
+      Produce signed PDF reports of completed test records, and turnover packages that hand a system or subsystem over.
+    </p>
+  </header>
+
+  <section class="topic">
+    <h3 class="heading">Before you export</h3>
+    <p>Set your identity, as described in <a class="xref" href="#structure">chapter 3</a>. It appears on every PDF:</p>
+    <dl class="terms">
+      <div>
+        <dt>Organization</dt>
+        <dd>At the top of the first page.</dd>
+      </div>
+      <div>
+        <dt>Role / Title</dt>
+        <dd>Under your name, wherever you signed off a record or prepared a package.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Record reports</h3>
+    <ol class="steps">
+      <li>Open <span class="ui">Record reports</span>. It lists every signed-off checklist and functional test.</li>
+      <li>Click <span class="ui">Save PDF</span> on a record and choose where to save it.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>Filters</dt>
+        <dd>Search, choose a type, or set <span class="ui">From</span> and <span class="ui">To</span> to limit the list by execution date.</dd>
+      </div>
+      <div>
+        <dt>File name</dt>
+        <dd>The project name and record title. <span class="ui">Show in folder</span> finds the saved file.</dd>
+      </div>
+      <div>
+        <dt>Contents</dt>
+        <dd>The record's details, a table of every item with its acceptance criteria, result, notes and linked issue, and the sign-off.</dd>
+      </div>
+      <div>
+        <dt>Final result</dt>
+        <dd><span class="ui">Completed</span>, or <span class="ui">Completed with linked deficiencies</span> when items failed.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Create a turnover package</h3>
+    <ol class="steps">
+      <li>Open <span class="ui">Turnover packages</span> and click <span class="ui">New turnover package</span>.</li>
+      <li>Choose the <span class="ui">Scope type</span>, <span class="ui">System</span> or <span class="ui">Subsystem</span>, and the <span class="ui">Scope</span>.</li>
+      <li>Read the <span class="ui">Package preflight</span>.</li>
+      <li>Check the suggested <span class="ui">Package number</span> and the <span class="ui">Revision</span>.</li>
+      <li>Choose the <span class="ui">Package status</span> and check <span class="ui">Prepared by</span>.</li>
+      <li>Click <span class="ui">Create package</span>, then <span class="ui">Save PDF</span> on the new package.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>Preflight</dt>
+        <dd>The scope's stage, and how many blockers, assets, test records, issues, documents and forced transitions it has.</dd>
+      </div>
+      <div>
+        <dt>Final package</dt>
+        <dd>Needs a scope that is <span class="ui">Commissioned</span> or <span class="ui">Handed over</span>, with no blockers, and an <span class="ui">Approved by</span> name. Otherwise only a <span class="ui">Draft</span> can be created.</dd>
+      </div>
+      <div>
+        <dt>Package notes</dt>
+        <dd>Optional. For turnover conditions or limitations.</dd>
+      </div>
+      <div>
+        <dt>Snapshot</dt>
+        <dd>The scope's records and your identity are frozen when the package is created. Later changes do not alter it.</dd>
+      </div>
+      <div>
+        <dt>File name</dt>
+        <dd>The package number and revision, such as <code>ELEC-TOP-001 - Rev A.pdf</code>.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Package contents</h3>
+    <p>After the package details, the PDF has these sections, and ends with the preparer's and approver's names.</p>
+    <ul class="list list-columns">
+      <li>Readiness blockers</li>
+      <li>Commissioning stage history</li>
+      <li>Equipment list</li>
+      <li>Checklists and functional tests</li>
+      <li>Issues and exceptions</li>
+      <li>Document index</li>
+      <li>Audit trail</li>
+    </ul>
+    <p>The document index lists the documents, but the files themselves are not included.</p>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Hand over a system</h3>
+    <p>Creating a package does not change the stage. A typical handover goes in this order:</p>
+    <ol class="steps">
+      <li>Clear the blockers and advance the system or subsystem to <span class="ui">Commissioned</span>. See <a class="xref" href="#monitor">chapter 5</a>.</li>
+      <li>Create a <span class="ui">Final</span> turnover package and save its PDF.</li>
+      <li>Collect the files in its document index, using <span class="ui">Show in folder</span> on the <span class="ui">Documents</span> page.</li>
+      <li>Mark the system or subsystem as <span class="ui">Handed over</span> in its <span class="ui">Readiness review</span>.</li>
+    </ol>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Revise or withdraw a package</h3>
+    <dl class="terms">
+      <div>
+        <dt>New revision</dt>
+        <dd>Create a new package with the same number and the next revision. Each number and revision can be used once.</dd>
+      </div>
+      <div>
+        <dt>Delete draft</dt>
+        <dd>In the package's <span class="ui">⋯</span> menu. The snapshot is permanently deleted.</dd>
+      </div>
+      <div>
+        <dt>Void package</dt>
+        <dd>In a final package's <span class="ui">⋯</span> menu, with a reason. The package stays in the list as <span class="ui">Void</span>, and its PDFs are marked VOID, with <code>- VOID</code> added to the file name.</dd>
+      </div>
+      <div>
+        <dt>Save PDF</dt>
+        <dd>Available on every package, at any time.</dd>
+      </div>
+      <div>
+        <dt>Filter</dt>
+        <dd>By status: <span class="ui">Draft</span>, <span class="ui">Final</span> or <span class="ui">Void</span>.</dd>
+      </div>
+    </dl>
+  </section>
+</section>
+
+<!-- ======================== Chapter 7: Maintain ======================== -->
+
+<section class="chapter" id="maintain">
+  <header class="chapter-head">
+    <p class="small">Chapter 7</p>
+    <h2 class="title">Maintain</h2>
+    <p>
+      Keep your workspace safe with backups, and move projects between computers.
+      Everything in this chapter is on the <span class="ui">Settings</span> page.
+    </p>
+  </header>
+
+  <section class="topic">
+    <h3 class="heading">Automatic backups</h3>
+    <p>
+      <span class="ui">Auto backup</span>, under <span class="ui">Workspace recovery</span>, is on by default.
+      While the app is open, it backs up the workspace once a day if anything has changed, and keeps the last 10 backups.
+    </p>
+    <dl class="terms">
+      <div>
+        <dt>Frequency</dt>
+        <dd><span class="ui">Daily</span> or <span class="ui">Weekly</span>.</dd>
+      </div>
+      <div>
+        <dt>Keep</dt>
+        <dd>5, 10 or 20 backups. Older automatic backups are deleted.</dd>
+      </div>
+      <div>
+        <dt>Change location</dt>
+        <dd>Stores new automatic and safety backups in another folder. Existing backups stay where they are. <span class="ui">Use default</span> switches back.</dd>
+      </div>
+      <div>
+        <dt>Open folder</dt>
+        <dd>Shows the backups.</dd>
+      </div>
+    </dl>
+    <p>Choose a location on another drive, or a folder synced to the cloud. Backups on the same disk do not survive a disk failure.</p>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Create a backup</h3>
+    <ol class="steps">
+      <li>Click <span class="ui">Create backup</span>.</li>
+      <li>Choose where to save it.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>Contents</dt>
+        <dd>Every project, record and document, and your identity, in one <code>.cwb</code> file.</dd>
+      </div>
+      <div>
+        <dt>When</dt>
+        <dd>Before any large change. Keep a copy somewhere other than this computer.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Restore a backup</h3>
+    <ol class="steps">
+      <li>Click <span class="ui">Restore backup</span> and choose a <code>.cwb</code> file. Automatic backups are in the <code>automatic</code> folder.</li>
+      <li>Check when the backup was created and which app version made it.</li>
+      <li>Click <span class="ui">Restore workspace</span>.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>Effect</dt>
+        <dd>Replaces the whole workspace. The restored workspace opens when it is done.</dd>
+      </div>
+      <div>
+        <dt>Safety backup</dt>
+        <dd>Saved first, in the <code>safety</code> folder of the backup location. Restore it to undo.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Move projects to another computer</h3>
+    <ol class="steps">
+      <li>Under <span class="ui">Project data</span>, click <span class="ui">Export projects</span> and tick the projects.</li>
+      <li>Click the button below them, such as <span class="ui">Export 2 projects</span>, and save the <code>.cwp</code> file.</li>
+      <li>On the other computer, click <span class="ui">Import package</span> and choose the file.</li>
+      <li>Check the project names, then click <span class="ui">Import projects</span>.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>Contents</dt>
+        <dd>The projects, with all their records and documents.</dd>
+      </div>
+      <div>
+        <dt>Import</dt>
+        <dd>Adds them as new projects. Existing projects are not changed, so importing a package twice creates two copies.</dd>
+      </div>
+      <div>
+        <dt>Not a backup</dt>
+        <dd>Your identity is not included. To move a whole workspace, restore a backup instead.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Clear the workspace</h3>
+    <ol class="steps">
+      <li>Under <span class="ui">Danger zone</span>, click <span class="ui">Clear workspace</span>.</li>
+      <li>Type <span class="ui">CLEAR WORKSPACE</span> and confirm.</li>
+    </ol>
+    <dl class="terms">
+      <div>
+        <dt>Deleted</dt>
+        <dd>All projects, records, documents, the activity history and your identity.</dd>
+      </div>
+      <div>
+        <dt>Kept</dt>
+        <dd>The appearance and backup settings.</dd>
+      </div>
+      <div>
+        <dt>Safety backup</dt>
+        <dd>Saved first, as when restoring.</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Where the workspace is stored</h3>
+    <p>For each system, the first folder holds the database and imported documents, and the second the backups, unless you change their location.</p>
+    <dl class="terms">
+      <div>
+        <dt>Windows</dt>
+        <dd><code>%APPDATA%\app.commissioningworkspace</code><br><code>%LOCALAPPDATA%\app.commissioningworkspace\backups</code></dd>
+      </div>
+      <div>
+        <dt>macOS</dt>
+        <dd><code>~/Library/Application Support/app.commissioningworkspace</code><br><code>~/Library/Application Support/app.commissioningworkspace/backups</code></dd>
+      </div>
+      <div>
+        <dt>Linux</dt>
+        <dd><code>~/.config/app.commissioningworkspace</code><br><code>~/.local/share/app.commissioningworkspace/backups</code></dd>
+      </div>
+    </dl>
+    <p>Do not change files in these folders yourself. Use backups and project packages instead.</p>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Appearance and version</h3>
+    <dl class="terms">
+      <div>
+        <dt>Appearance</dt>
+        <dd><span class="ui">Light</span>, <span class="ui">Dark</span>, or <span class="ui">System</span> to follow your computer.</dd>
+      </div>
+      <div>
+        <dt>About</dt>
+        <dd>The version of the app you are running. <span class="ui">GitHub</span> opens the project's page.</dd>
+      </div>
+    </dl>
+  </section>
+</section>
+
+<!-- ====================== Appendix: Quick reference ====================== -->
+
+<section class="chapter" id="quick-reference">
+  <header class="chapter-head">
+    <p class="small">Appendix A</p>
+    <h2 class="title">Quick reference</h2>
+  </header>
+
+  <section class="topic">
+    <h3 class="heading">Commission a system</h3>
+    <ol class="qrh qrh-numbered">
+      <li><span class="qrh-item">Identity</span><span class="qrh-action"><span class="ui">Settings</span> › <span class="ui">Identity</span> › <span class="ui">Save identity</span></span></li>
+      <li><span class="qrh-item">Project</span><span class="qrh-action"><span class="ui">Projects</span> › <span class="ui">New project</span></span></li>
+      <li><span class="qrh-item">Systems</span><span class="qrh-action"><span class="ui">Systems</span> › <span class="ui">New system</span></span></li>
+      <li><span class="qrh-item">Assets</span><span class="qrh-action"><span class="ui">Assets</span> › <span class="ui">New asset</span></span></li>
+      <li><span class="qrh-item">Test records</span><span class="qrh-action"><span class="ui">Checklists &amp; Tests</span> › <span class="ui">New record</span></span></li>
+      <li><span class="qrh-item">Results</span><span class="qrh-action"><span class="ui">Edit</span> each item › <span class="ui">Result</span></span></li>
+      <li><span class="qrh-item">Failed items</span><span class="qrh-action"><span class="ui">Create issue</span></span></li>
+      <li><span class="qrh-item">Sign-off</span><span class="qrh-action"><span class="ui">Complete record</span> › <span class="ui">Complete and sign</span></span></li>
+      <li><span class="qrh-item">Readiness</span><span class="qrh-action"><span class="ui">Systems</span> › <span class="ui">Review</span></span></li>
+      <li><span class="qrh-item">Stage</span><span class="qrh-action"><span class="ui">Mark as in progress</span>, <span class="ui">Mark as ready</span>, <span class="ui">Mark as commissioned</span></span></li>
+      <li><span class="qrh-item">Turnover package</span><span class="qrh-action"><span class="ui">Turnover packages</span> › <span class="ui">New turnover package</span>, <span class="ui">Final</span></span></li>
+      <li><span class="qrh-item">Handover</span><span class="qrh-action"><span class="ui">Review</span> › <span class="ui">Mark as handed over</span></span></li>
+    </ol>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">Clear a blocker</h3>
+    <p>From <span class="ui">Ready</span> on, every blocker must be cleared, or the change forced with a reason.</p>
+    <ul class="qrh">
+      <li><span class="qrh-item">Structure</span><span class="qrh-action"><span class="ui">Assets</span> › <span class="ui">Edit</span> › <span class="ui">System</span></span></li>
+      <li><span class="qrh-item">Asset</span><span class="qrh-action"><span class="ui">Assets</span> › <span class="ui">Edit</span> › <span class="ui">Status</span>: <span class="ui">Completed</span></span></li>
+      <li><span class="qrh-item">Pending test</span><span class="qrh-action">Record a <span class="ui">Result</span></span></li>
+      <li><span class="qrh-item">Failed test</span><span class="qrh-action">Fix, test again, change the <span class="ui">Result</span></span></li>
+      <li><span class="qrh-item">Unsigned record</span><span class="qrh-action"><span class="ui">Complete record</span> › <span class="ui">Complete and sign</span></span></li>
+      <li><span class="qrh-item">Critical issue</span><span class="qrh-action"><span class="ui">Issues</span> › <span class="ui">⋯</span> › <span class="ui">Mark resolved</span></span></li>
+      <li><span class="qrh-item">Required document</span><span class="qrh-action"><span class="ui">Documents</span> › <span class="ui">Edit</span> › <span class="ui">Status</span>: <span class="ui">Approved</span></span></li>
+    </ul>
+  </section>
+
+  <section class="topic">
+    <h3 class="heading">When something goes wrong</h3>
+    <ul class="qrh">
+      <li><span class="qrh-item">Signed record is wrong</span><span class="qrh-action"><span class="ui">Reopen</span> › <span class="ui">Preserve and reopen</span></span></li>
+      <li><span class="qrh-item">Stage must move with blockers</span><span class="qrh-action"><span class="ui">Force this transition</span>, with a reason</span></li>
+      <li><span class="qrh-item">New document revision</span><span class="qrh-action"><span class="ui">Import document</span>, old one <span class="ui">Superseded</span></span></li>
+      <li><span class="qrh-item">Issued package is wrong</span><span class="qrh-action">New package, next <span class="ui">Revision</span>, then <span class="ui">Void</span> the old one</span></li>
+      <li><span class="qrh-item">Data lost or damaged</span><span class="qrh-action"><span class="ui">Settings</span> › <span class="ui">Restore backup</span></span></li>
+      <li><span class="qrh-item">Projects to another computer</span><span class="qrh-action"><span class="ui">Settings</span> › <span class="ui">Export projects</span></span></li>
+    </ul>
+  </section>
+</section>
+
+</body>
+</html>

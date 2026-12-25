@@ -1,0 +1,541 @@
+/*
+ * Print stylesheet for the Commissioning Workspace user manual.
+ * Rendered to an A4 portrait PDF by scripts/build-manual.mjs.
+ *
+ * Type uses four sizes and two weights, nothing else:
+ *   title 28pt, heading 13pt, body 10pt, small 8pt; regular 400 and semibold 600.
+ *
+ * Colour sets the reading order, without lines or boxes:
+ *   ink for what readers scan for (headings, keywords, interface labels),
+ *   a softer grey for the explanations, and one accent, the logo's gold slightly
+ *   darkened, for the numbers and labels that mark where things start.
+ */
+
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+}
+
+:root {
+  --size-title: 28pt;
+  --size-heading: 13pt;
+  --size-body: 10pt;
+  --size-small: 8pt;
+
+  /* Headings, keywords and interface labels: 18.4:1 on white. */
+  --ink: #141414;
+  /* Running text: 9.2:1 on white. */
+  --text: #474747;
+  /* Captions, page footers and list markers: 5.0:1 on white. */
+  --muted: #6f6f6f;
+  /*
+   * Step numbers, chapter labels, contents numbers and diagram lane names, always semibold.
+   * The logo's gold (#dfaa3f), darkened only to 3.4:1 on white: above the 3:1 needed for
+   * bold markers, while staying close to the logo.
+   */
+  --accent: #b38424;
+  --surface: #f5f4f1;
+}
+
+/* ---------- Page setup ---------- */
+
+@page {
+  size: A4 portrait;
+  margin: 20mm 18mm 22mm;
+
+  @bottom-left {
+    content: "Commissioning Workspace User Manual";
+    font: 400 var(--size-small) / 1 "Inter", sans-serif;
+    color: var(--muted);
+    vertical-align: top;
+    padding-top: 6mm;
+  }
+
+  @bottom-right {
+    content: counter(page);
+    font: 400 var(--size-small) / 1 "Inter", sans-serif;
+    color: var(--muted);
+    vertical-align: top;
+    padding-top: 6mm;
+  }
+}
+
+@page cover {
+  margin: 0;
+
+  @bottom-left {
+    content: none;
+  }
+
+  @bottom-right {
+    content: none;
+  }
+}
+
+/* ---------- Base ---------- */
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+body {
+  margin: 0;
+  font-family: "Inter", sans-serif;
+  font-size: var(--size-body);
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--text);
+  orphans: 3;
+  widows: 3;
+}
+
+h1,
+h2,
+h3,
+p,
+ol {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  color: var(--ink);
+  font-weight: 600;
+  break-after: avoid;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* A reference to another chapter. A light underline marks it as clickable in the PDF. */
+.xref {
+  text-decoration: underline;
+  text-decoration-color: #b9b6ae;
+  text-decoration-thickness: 0.25mm;
+  text-underline-offset: 0.7mm;
+}
+
+/* The four text styles. */
+.title {
+  color: var(--ink);
+  font-size: var(--size-title);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.heading {
+  color: var(--ink);
+  font-size: var(--size-heading);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.small {
+  font-size: var(--size-small);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* Interface labels as they appear in the app, never split across lines. */
+.ui {
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* File names and commands. The only text not set in Inter, and never split across lines. */
+code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.92em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* ---------- Cover ---------- */
+
+.cover {
+  page: cover;
+  position: relative;
+  width: 210mm;
+  height: 297mm;
+  overflow: hidden;
+  break-after: page;
+}
+
+/* The logo and the text below it are centred on the page as one block. */
+.cover-mark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 174mm;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+
+/* Cover logo size: change the width here. The height follows the image's own proportions. */
+.cover-logo {
+  display: block;
+  width: 80mm;
+  height: auto;
+  margin: 0 auto;
+}
+
+.cover-text {
+  margin-top: 12mm;
+}
+
+.cover-text > * + * {
+  margin-top: 1.5mm;
+}
+
+/* ---------- Contents ---------- */
+
+.contents {
+  break-after: page;
+}
+
+.contents-intro {
+  max-width: 130mm;
+  margin: 4mm 0 14mm;
+}
+
+.contents-list {
+  padding: 0;
+  list-style: none;
+}
+
+.contents-list li + li {
+  margin-top: 9mm;
+}
+
+.contents-entry {
+  display: grid;
+  grid-template-columns: 10mm 1fr;
+  align-items: baseline;
+  break-inside: avoid;
+}
+
+.contents-number {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.contents-entry p {
+  grid-column: 2;
+  margin-top: 1mm;
+}
+
+/* ---------- Chapter ---------- */
+
+.chapter {
+  break-before: page;
+}
+
+.chapter-head {
+  margin-bottom: 10mm;
+}
+
+.chapter-head > .small:first-child {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.chapter-head .title {
+  margin-top: 1mm;
+}
+
+.chapter-head > p:last-child {
+  max-width: 140mm;
+  margin-top: 4mm;
+}
+
+/* ---------- Topics ---------- */
+
+.topic + .topic {
+  margin-top: 9mm;
+}
+
+.topic h3 {
+  margin-bottom: 3mm;
+}
+
+/* Space below a topic comes from the gap between topics only. */
+.topic > :last-child {
+  margin-bottom: 0;
+}
+
+.topic > p {
+  margin-bottom: 4mm;
+}
+
+/* A sentence that introduces a list or a diagram stays on the same page as it. */
+.topic > p:has(+ .list, + .steps, + .terms, + .diagram) {
+  break-after: avoid;
+}
+
+/* ---------- Numbered steps ---------- */
+
+/* Step lists are short, so each one stays on one page. */
+.steps {
+  margin-bottom: 6mm;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  break-inside: avoid;
+}
+
+/*
+ * The number floats into the left padding. Chrome splits an absolutely positioned
+ * number across a page break, but always moves a float as a whole.
+ */
+.steps li {
+  display: flow-root;
+  padding-left: 6mm;
+  counter-increment: step;
+  break-inside: avoid;
+}
+
+.steps li + li {
+  margin-top: 2mm;
+}
+
+/* Same size and line height as the step text, so the number sits on its first baseline. */
+.steps li::before {
+  content: counter(step) ".";
+  float: left;
+  width: 6mm;
+  margin-left: -6mm;
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Lists ---------- */
+
+.list {
+  margin-bottom: 4mm;
+  padding-left: 4.5mm;
+}
+
+.list li {
+  padding-left: 1mm;
+  break-inside: avoid;
+}
+
+.list li + li {
+  margin-top: 2mm;
+}
+
+.list li::marker {
+  color: var(--muted);
+}
+
+/* Short lists in two columns, filled column by column. A page break would split the columns, so keep them whole. */
+.list-columns {
+  columns: 2;
+  column-gap: 9mm;
+  break-inside: avoid;
+}
+
+.list-columns li + li {
+  margin-top: 0;
+}
+
+.list-columns li {
+  margin-bottom: 2mm;
+}
+
+/*
+ * Keyword on the left, short explanation on the right. Used for definitions and for
+ * the facts that follow a topic's steps, so readers can scan the left column.
+ */
+.terms {
+  margin: 0 0 5mm;
+}
+
+/* Each entry is a row of its own, so a page break falls between entries, never inside one. */
+.terms > div {
+  display: grid;
+  grid-template-columns: 40mm 1fr;
+  column-gap: 6mm;
+  break-inside: avoid;
+}
+
+.terms > div + div {
+  margin-top: 2.2mm;
+}
+
+/* No entry is left alone at the bottom or the top of a page. */
+.terms > div:first-child {
+  break-after: avoid;
+}
+
+.terms > div:last-child {
+  break-before: avoid;
+}
+
+/* A list of up to three entries is never split across pages. */
+.terms:not(:has(> div:nth-child(4))) {
+  break-inside: avoid;
+}
+
+.terms dt {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.terms dd {
+  margin: 0;
+}
+
+/* ---------- Diagram ---------- */
+
+/* A topic with a diagram is never split: its heading and lead sentence stay with the drawing. */
+.topic:has(> .diagram) {
+  break-inside: avoid;
+}
+
+/*
+ * The workflow diagram in chapter 1. Its viewBox is in millimetres, so inside it one
+ * px is one mm: 3.528px is the 10pt body size and 2.822px the 8pt small size.
+ */
+.diagram {
+  display: block;
+  margin: 2mm 0 0;
+  overflow: visible;
+  break-inside: avoid;
+}
+
+.diagram text {
+  fill: var(--ink);
+  font-size: 3.528px;
+  dominant-baseline: central;
+}
+
+.diagram .diagram-lane {
+  fill: var(--muted);
+  font-size: 2.822px;
+  dominant-baseline: auto;
+}
+
+.diagram .diagram-lane-name {
+  fill: var(--accent);
+  font-weight: 600;
+}
+
+.diagram .diagram-label {
+  fill: var(--muted);
+  font-size: 2.822px;
+}
+
+.diagram-box {
+  fill: #fff;
+  stroke: #b9b6ae;
+  stroke-width: 0.3;
+}
+
+.diagram-arrow {
+  stroke: var(--muted);
+  stroke-width: 0.3;
+  marker-end: url(#arrowhead);
+}
+
+.diagram marker path {
+  fill: var(--muted);
+}
+
+/* ---------- Quick reference ---------- */
+
+/*
+ * Checklist lines: what to do on the left, where to do it on the right, joined by a
+ * dotted leader so the eye can follow a line across the page.
+ */
+.qrh {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  break-inside: avoid;
+}
+
+.qrh li {
+  display: flex;
+  align-items: baseline;
+}
+
+.qrh li + li {
+  margin-top: 1.6mm;
+}
+
+.qrh-numbered li::before {
+  content: counter(step) ".";
+  counter-increment: step;
+  flex: none;
+  width: 7mm;
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.qrh-item {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* An empty box sits on the baseline, so its dotted bottom edge runs along the text. */
+.qrh-item::after {
+  content: "";
+  flex: 1;
+  min-width: 6mm;
+  margin: 0 2.5mm;
+  border-bottom: 0.3mm dotted var(--muted);
+}
+
+.qrh-action {
+  flex: none;
+  max-width: 112mm;
+  text-align: right;
+}
+
+/* ---------- Screen preview ---------- */
+
+/* Lets index.html be previewed in a browser as a stack of A4 sheets. */
+@media screen {
+  html {
+    background: #d9d9d6;
+  }
+
+  body {
+    padding: 10mm 0;
+  }
+
+  .cover,
+  .contents,
+  .chapter {
+    width: 210mm;
+    margin: 0 auto 10mm;
+    background: #fff;
+    box-shadow: 0 1mm 4mm rgba(0, 0, 0, 0.15);
+  }
+
+  .contents,
+  .chapter {
+    min-height: 297mm;
+    padding: 20mm 18mm 22mm;
+  }
+}
