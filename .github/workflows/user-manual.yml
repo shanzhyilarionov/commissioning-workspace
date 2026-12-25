@@ -1,0 +1,82 @@
+name: User manual
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - docs/manual/**
+      - scripts/build-manual.mjs
+      - package.json
+      - package-lock.json
+      - src-tauri/tauri.conf.json
+      - .github/workflows/user-manual.yml
+  push:
+    branches: [main]
+    paths:
+      - docs/manual/**
+      - scripts/build-manual.mjs
+      - package.json
+      - package-lock.json
+      - src-tauri/tauri.conf.json
+      - .github/workflows/user-manual.yml
+  # Called by release.yml, which builds every platform when a version tag is pushed.
+  workflow_call:
+    inputs:
+      upload:
+        description: Upload the manual as an artifact.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # The workflow name keeps a release run from cancelling a push run on the same ref.
+  group: user-manual-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: User manual PDF
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+
+      # Fails on unwritten chapters, broken links, missing images and any font not bundled
+      # with the manual, so the PDF looks the same wherever it is built.
+      - name: Build the manual
+        run: npm run manual -- --final
+
+      - name: Generate checksum
+        if: inputs.upload || github.event_name == 'workflow_dispatch'
+        run: |
+          cd docs/manual/dist
+          sha256sum commissioning-workspace-user-manual.pdf > SHA256SUMS
+
+      - name: Upload the manual
+        if: inputs.upload || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: commissioning-workspace-user-manual-${{ github.sha }}
+          path: |
+            docs/manual/dist/commissioning-workspace-user-manual.pdf
+            docs/manual/dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30

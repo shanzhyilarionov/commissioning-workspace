@@ -25,6 +25,33 @@ const publishedDate = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
 }).format(new Date());
 
+// Asks Chromium which fonts actually render each element, and lists any that are not web fonts.
+async function findSystemFonts(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("DOM.enable");
+  await cdp.send("CSS.enable");
+  const { root } = await cdp.send("DOM.getDocument", { depth: -1 });
+  const found = new Map();
+
+  async function visit(node) {
+    if (node.nodeType === 1) {
+      const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId: node.nodeId });
+      for (const font of fonts) {
+        if (!font.isCustomFont && !found.has(font.familyName)) {
+          found.set(font.familyName, `${font.familyName} in <${node.localName}>`);
+        }
+      }
+    }
+    for (const child of node.children ?? []) {
+      await visit(child);
+    }
+  }
+
+  await visit(root);
+  await cdp.detach();
+  return [...found.values()];
+}
+
 const browser = await chromium.launch();
 
 try {
@@ -74,6 +101,14 @@ try {
 
   const errors = [];
   const warnings = [];
+
+  // Text drawn with a system font would make the PDF depend on the computer that builds it.
+  const systemFonts = await findSystemFonts(page);
+  if (systemFonts.length > 0) {
+    errors.push(
+      `Text falls back to fonts that are not bundled in docs/manual/fonts/:\n  ${systemFonts.join("\n  ")}`,
+    );
+  }
 
   if (failedRequests.length > 0) {
     errors.push(`Files failed to load:\n  ${failedRequests.join("\n  ")}`);

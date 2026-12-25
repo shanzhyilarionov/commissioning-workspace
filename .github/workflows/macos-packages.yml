@@ -1,0 +1,85 @@
+name: macOS packages
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  # Called by release.yml, which builds every platform when a version tag is pushed.
+  workflow_call:
+    inputs:
+      upload:
+        description: Upload the packages as an artifact.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # The workflow name keeps a release run from cancelling a push run on the same ref.
+  group: macos-packages-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: macOS Apple silicon
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Check types and run frontend tests
+        run: |
+          npm run check
+          npm test
+
+      - name: Run Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+
+      - name: Build macOS disk image
+        run: npm run tauri -- build --bundles dmg --ci -- --locked
+
+      - name: Verify the disk image and launch the app
+        run: bash scripts/verify-macos-package.sh
+
+      - name: Generate package checksums
+        if: inputs.upload || github.event_name == 'workflow_dispatch'
+        run: |
+          cd src-tauri/target/release/bundle/dmg
+          shasum -a 256 -- *.dmg > SHA256SUMS
+
+      - name: Upload macOS disk image
+        if: inputs.upload || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: commissioning-workspace-macos-aarch64-${{ github.sha }}
+          path: |
+            src-tauri/target/release/bundle/dmg/*.dmg
+            src-tauri/target/release/bundle/dmg/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
