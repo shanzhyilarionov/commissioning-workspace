@@ -12,7 +12,7 @@ Nothing is public until you write the release notes and publish the draft.
 | `commissioning-workspace_x.y.z_aarch64.dmg` | macOS 15, Apple silicon |
 | `commissioning-workspace_x.y.z_amd64.deb` | Ubuntu 22.04 |
 | `commissioning-workspace_x.y.z_amd64.AppImage` | Ubuntu 22.04 |
-| `commissioning-workspace-user-manual.pdf` | Ubuntu 24.04 |
+| `commissioning-workspace-user-manual.pdf` | macOS 15 |
 | `SHA256SUMS` | The checksums of all the files above |
 
 Each package is installed or opened and launched on its build machine before it is accepted.

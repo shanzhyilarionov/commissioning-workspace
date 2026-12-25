@@ -39,7 +39,9 @@ concurrency:
 jobs:
   build:
     name: User manual PDF
-    runs-on: ubuntu-24.04
+    # Built on macOS, like the local builds its layout is checked against. Chromium on Linux
+    # spaces the same fonts more widely, which changes where lines and pages break.
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - name: Check out source
@@ -57,10 +59,10 @@ jobs:
         run: npm ci
 
       - name: Install Chromium
-        run: npx playwright install --with-deps --only-shell chromium
+        run: npx playwright install --only-shell chromium
 
       # Fails on unwritten chapters, broken links, missing images and any font not bundled
-      # with the manual, so the PDF looks the same wherever it is built.
+      # with the manual.
       - name: Build the manual
         run: npm run manual -- --final
 
@@ -68,7 +70,7 @@ jobs:
         if: inputs.upload || github.event_name == 'workflow_dispatch'
         run: |
           cd docs/manual/dist
-          sha256sum commissioning-workspace-user-manual.pdf > SHA256SUMS
+          shasum -a 256 commissioning-workspace-user-manual.pdf > SHA256SUMS
 
       - name: Upload the manual
         if: inputs.upload || github.event_name == 'workflow_dispatch'
