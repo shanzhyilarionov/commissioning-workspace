@@ -45,7 +45,6 @@ trap cleanup EXIT
 
 hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount_point" -quiet
 
-# Chapter 2 of the user manual tells people to drag the app onto the Applications link.
 if [[ "$(readlink "$mount_point/Applications")" != /Applications ]]; then
   printf '%s\n' 'The disk image has no Applications link to drag the app onto.' >&2
   exit 1
@@ -55,7 +54,6 @@ if [[ ! -d "$mount_point/$product_name.app" ]]; then
   exit 1
 fi
 
-# Install the way a user does: copy the app out of the disk image, then eject it.
 mkdir "$scratch/Applications"
 ditto "$mount_point/$product_name.app" "$scratch/Applications/$product_name.app"
 hdiutil detach "$mount_point" -quiet
@@ -78,13 +76,9 @@ if [[ "$(lipo -archs "$executable")" != *arm64* ]]; then
   printf '%s\n' 'The executable is not built for Apple silicon.' >&2
   exit 1
 fi
-# The app is not notarized, but Apple silicon refuses to run code without at least an
-# ad-hoc signature, so the bundle must still pass a signature check.
 codesign --verify --deep --strict "$app"
 printf '%s\n' "App: $bundle_identifier $bundle_version ($(lipo -archs "$executable"))"
 
-# Launch with a separate home folder, so the test starts from an empty workspace and
-# leaves the real one alone.
 home="$scratch/home"
 data_dir="$home/Library/Application Support/$identifier"
 automatic_backups="$data_dir/backups/automatic"
@@ -92,8 +86,6 @@ mkdir -p "$home"
 HOME="$home" "$executable" > "$scratch/launch.log" 2>&1 &
 app_pid=$!
 
-# The first launch runs an automatic backup on the backend, which reads the
-# same database the frontend creates, so a backup proves both share one store.
 backups=()
 for _ in $(seq 1 120); do
   backups=("$automatic_backups"/*.cwb)

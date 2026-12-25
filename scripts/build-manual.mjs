@@ -1,10 +1,3 @@
-// Renders docs/manual/index.html to an A4 PDF with Playwright's Chromium.
-//
-//   npm run manual             build, warn about unwritten chapters
-//   npm run manual -- --final  build, fail on unwritten chapters
-//
-// The version comes from src-tauri/tauri.conf.json so the manual always matches the app.
-
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -25,7 +18,6 @@ const publishedDate = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
 }).format(new Date());
 
-// Asks Chromium which fonts actually render each element, and lists any that are not web fonts.
 async function findSystemFonts(page) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("DOM.enable");
@@ -79,7 +71,6 @@ try {
         brokenImages: [...document.images]
           .filter((image) => !image.complete || image.naturalWidth === 0)
           .map((image) => image.getAttribute("src")),
-        // A reference reads "chapter N" and must link to the chapter labelled "Chapter N".
         brokenReferences: [...document.querySelectorAll("a.xref")]
           .filter((link) => {
             const target = document.querySelector(link.getAttribute("href"));
@@ -102,7 +93,6 @@ try {
   const errors = [];
   const warnings = [];
 
-  // Text drawn with a system font would make the PDF depend on the computer that builds it.
   const systemFonts = await findSystemFonts(page);
   if (systemFonts.length > 0) {
     errors.push(

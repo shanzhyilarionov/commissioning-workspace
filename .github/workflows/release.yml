@@ -1,9 +1,5 @@
 name: Release
 
-# Pushing a version tag such as v1.2.3 builds and tests every package, then saves them in a
-# draft GitHub release for a person to review, describe and publish.
-# Run it by hand, or let a pull request that changes the release process run it, to do
-# everything except creating the release.
 on:
   push:
     tags: ["v*"]
@@ -20,7 +16,6 @@ permissions:
 
 concurrency:
   group: release-${{ github.ref }}
-  # A release run is never cancelled, so a half-made release is never left behind.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -132,8 +127,6 @@ jobs:
         working-directory: ${{ runner.temp }}/release
         run: sha256sum --check --strict SHA256SUMS
 
-      # The release is a draft with no notes. Nothing is public until a person writes the
-      # notes and publishes it on GitHub.
       - name: Create the draft release
         working-directory: ${{ runner.temp }}/release
         run: |
