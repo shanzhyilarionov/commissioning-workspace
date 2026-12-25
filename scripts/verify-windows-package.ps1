@@ -47,7 +47,6 @@ if (Get-UninstallEntry) {
 $installDir = Join-Path ([IO.Path]::GetTempPath()) 'cw-install'
 Remove-Item $installDir -Recurse -Force -ErrorAction SilentlyContinue
 
-# Install silently, as an IT deployment would. /D must be the last argument and unquoted.
 $install = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$installDir" -Wait -PassThru
 if ($install.ExitCode -ne 0) {
   throw "Installer exited with code $($install.ExitCode)."
@@ -88,8 +87,6 @@ $automaticBackups = Join-Path $localDataDir 'backups\automatic'
 
 $app = Start-Process -FilePath $executable.FullName -PassThru
 try {
-  # The first launch runs an automatic backup on the backend, which reads the
-  # same database the frontend creates, so a backup proves both share one store.
   Wait-Until {
     $app.HasExited -or @(Get-ChildItem $automaticBackups -Filter '*.cwb' -ErrorAction SilentlyContinue).Count -gt 0
   } 60 'the first automatic backup'
@@ -119,14 +116,12 @@ if ($backupCount -ne 1) {
 }
 Write-Host 'Startup smoke test passed.'
 
-# WebView2 helper processes can outlive the main process briefly and hold files open.
 Wait-Until {
   -not (Get-Process -ErrorAction SilentlyContinue | Where-Object {
       $_.Path -and $_.Path.StartsWith($installDir, [StringComparison]::OrdinalIgnoreCase)
     })
 } 30 'application processes to exit'
 
-# The NSIS uninstaller relaunches itself from a temporary copy, so wait for the result.
 $uninstall = Start-Process -FilePath (Join-Path $installDir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
 if ($uninstall.ExitCode -ne 0) {
   throw "Uninstaller exited with code $($uninstall.ExitCode)."

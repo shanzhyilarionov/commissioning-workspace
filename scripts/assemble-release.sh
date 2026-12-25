@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# Collects the files built by the Windows, Linux, macOS and user manual workflows into one
-# folder of release files, with names that need no quoting and one SHA256SUMS for them all.
-#
-#   bash scripts/assemble-release.sh <downloaded-artifacts> <output-folder> <version>
-#
-# <downloaded-artifacts> holds one folder per artifact, as actions/download-artifact writes
-# them. Each holds its own SHA256SUMS. They are checked first, so a file damaged between the
-# build and the release is caught before it is published.
 set -euo pipefail
 
 if [[ $# -ne 3 ]]; then
@@ -35,7 +27,6 @@ rm -rf "$output"
 mkdir -p "$output"
 output="$(cd "$output" && pwd)"
 
-# Copies the only file matching a find -path pattern to the output folder under a new name.
 collect() {
   local name="$1" description="$2" pattern="$3"
   local matches=() file

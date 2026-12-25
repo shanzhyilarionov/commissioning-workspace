@@ -1,12 +1,3 @@
-// Checks that every file that states the app's version agrees, and that a release tag
-// names that same version.
-//
-//   node scripts/check-release-version.mjs           check the files only
-//   node scripts/check-release-version.mjs v1.2.3    also check the tag
-//
-// In GitHub Actions the tag comes from the pushed ref, and the version is written to
-// the step's outputs as `version`.
-
 import { appendFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +5,6 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file) => readFile(path.join(root, file), "utf8");
 
-// Reads `version` from the first table in a TOML file whose `name` matches.
 function tomlPackageVersion(text, header, name) {
   for (const block of text.split(`${header}\n`).slice(1)) {
     const table = block.split(/\n\s*\n|\n\[/)[0];

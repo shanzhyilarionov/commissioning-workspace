@@ -58,8 +58,6 @@ verify_launch() {
   printf '%s\n' "Files created by the $label launch:"
   find "$scratch/$label" -path '*/EBWebView' -prune -o -type f -print | sed "s#^$scratch/$label/##" | sort
 
-  # The first launch runs an automatic backup on the backend, which reads the
-  # same database the frontend creates, so a backup proves both share one store.
   local backups=("$scratch/$label/data/$identifier/backups/automatic/"*.cwb)
   if [[ ${#backups[@]} -ne 1 ]]; then
     printf '%s\n' "$label did not create exactly one automatic backup on first launch." >&2
