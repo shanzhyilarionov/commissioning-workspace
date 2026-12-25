@@ -1,0 +1,148 @@
+name: Release
+
+# Pushing a version tag such as v1.2.3 builds and tests every package, then saves them in a
+# draft GitHub release for a person to review, describe and publish.
+# Run it by hand, or let a pull request that changes the release process run it, to do
+# everything except creating the release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/release.yml
+      - scripts/assemble-release.sh
+      - scripts/check-release-version.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  # A release run is never cancelled, so a half-made release is never left behind.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+
+      - name: Check that every file and the tag state the same version
+        id: version
+        run: node scripts/check-release-version.mjs
+
+      - name: Check that the tag is on main
+        if: github.ref_type == 'tag'
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "The tag $GITHUB_REF_NAME is not on main. Release only commits that are on main." >&2
+            exit 1
+          fi
+
+  windows:
+    name: Windows
+    needs: version
+    uses: ./.github/workflows/windows-packages.yml
+    with:
+      upload: true
+
+  linux:
+    name: Linux
+    needs: version
+    uses: ./.github/workflows/linux-packages.yml
+    with:
+      upload: true
+
+  macos:
+    name: macOS
+    needs: version
+    uses: ./.github/workflows/macos-packages.yml
+    with:
+      upload: true
+
+  manual:
+    name: User manual
+    needs: version
+    uses: ./.github/workflows/user-manual.yml
+    with:
+      upload: true
+
+  assemble:
+    name: Collect the release files
+    needs: [version, windows, linux, macos, manual]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Download the packages and the manual
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: commissioning-workspace-*-${{ github.sha }}
+          path: ${{ runner.temp }}/artifacts
+
+      - name: Check, rename and checksum the release files
+        run: bash scripts/assemble-release.sh "$RUNNER_TEMP/artifacts" "$RUNNER_TEMP/release" "$VERSION"
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+
+      - name: Upload the release files
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: release-files-${{ needs.version.outputs.version }}-${{ github.sha }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  publish:
+    name: Create the draft release
+    if: github.ref_type == 'tag'
+    needs: [version, assemble]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files-${{ needs.version.outputs.version }}-${{ github.sha }}
+          path: ${{ runner.temp }}/release
+
+      - name: Check the release files
+        working-directory: ${{ runner.temp }}/release
+        run: sha256sum --check --strict SHA256SUMS
+
+      # The release is a draft with no notes. Nothing is public until a person writes the
+      # notes and publishes it on GitHub.
+      - name: Create the draft release
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          gh release create "$GITHUB_REF_NAME" ./* \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --verify-tag \
+            --title "Commissioning Workspace $VERSION" \
+            --notes ""
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}

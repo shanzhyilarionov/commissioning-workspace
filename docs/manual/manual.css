@@ -18,6 +18,45 @@
   font-style: normal;
 }
 
+/*
+ * Every glyph comes from the two bundled fonts, never from the system, so the PDF is the
+ * same whichever computer builds it. The build fails if any text falls back to a system font.
+ */
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/JetBrainsMono-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+}
+
+/* Inter has no midline ellipsis, the app's "⋯" menu button. It is taken from JetBrains Mono. */
+@font-face {
+  font-family: "Manual Symbols";
+  src: url("fonts/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  unicode-range: U+22EF;
+  /* Mono dots are small beside Inter; this matches the size of the app's menu button. */
+  size-adjust: 150%;
+}
+
+@font-face {
+  font-family: "Manual Symbols";
+  src: url("fonts/JetBrainsMono-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  unicode-range: U+22EF;
+  /* Mono dots are small beside Inter; this matches the size of the app's menu button. */
+  size-adjust: 150%;
+}
+
 :root {
   --size-title: 28pt;
   --size-heading: 13pt;
@@ -87,7 +126,7 @@ html {
 
 body {
   margin: 0;
-  font-family: "Inter", sans-serif;
+  font-family: "Inter", "Manual Symbols";
   font-size: var(--size-body);
   font-weight: 400;
   line-height: 1.5;
@@ -156,7 +195,7 @@ a {
 
 /* File names and commands. The only text not set in Inter, and never split across lines. */
 code {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: "JetBrains Mono";
   font-size: 0.92em;
   color: var(--ink);
   white-space: nowrap;
