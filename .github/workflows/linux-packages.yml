@@ -24,7 +24,7 @@ jobs:
   build:
     name: Linux x86_64
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       CARGO_TERM_COLOR: always
       APPIMAGE_EXTRACT_AND_RUN: "1"
@@ -72,6 +72,22 @@ jobs:
 
       - name: Verify packages and launch in a virtual desktop
         run: bash scripts/verify-linux-packages.sh
+
+      - name: Repeat the launch test
+        run: |
+          passed=0
+          for run in $(seq 1 20); do
+            if bash scripts/verify-linux-packages.sh > "run-$run.log" 2>&1; then
+              passed=$((passed + 1))
+              echo "run $run passed"
+            else
+              echo "run $run FAILED"
+              grep -v '=> /' "run-$run.log" | tail -40
+            fi
+            grep -A4 'Stopping processes' "run-$run.log" || true
+          done
+          echo "passed $passed of 20"
+          test "$passed" -eq 20
 
       - name: Generate package checksums
         if: inputs.upload || github.event_name == 'workflow_dispatch'
