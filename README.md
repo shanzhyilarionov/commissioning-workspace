@@ -18,3 +18,7 @@ Node.js 24 (recommended), stable Rust, and [Tauri system prerequisites](https://
 - Run type checks: `npm run check`
 - Run tests: `npm test` and `cargo test --manifest-path src-tauri/Cargo.toml --locked`
 - Build the application: `npm run tauri build`
+
+## Feedback
+
+Bug reports, feature requests, and feedback are welcome via [GitHub Issues](https://github.com/shanzhyilarionov/commissioning-workspace/issues) or [shangzh5@ualberta.ca](mailto:shangzh5@ualberta.ca).
